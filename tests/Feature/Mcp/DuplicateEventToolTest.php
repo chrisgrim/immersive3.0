@@ -108,11 +108,20 @@ test('a copy of an event already in a show run asks to join it, leaves out the o
         ->and($copy->ticketUrl)->toBeNull();
 });
 
-test('a copy of a draft says it could not be linked yet', function () {
+test('a copy of a draft asks to join it, and joins once both are approved', function () {
     $organizer = Organizer::factory()->create();
     $owner = $organizer->owner;
     $draft = Event::factory()->create(['organizer_id' => $organizer->id, 'status' => '0']);
 
     EiServer::actingAs($owner)->tool(DuplicateEvent::class, ['event_slug' => $draft->slug])
+        ->assertOk()->assertSee('approves both this and');
+});
+
+test('a copy of a rejected listing says it could not be linked', function () {
+    $organizer = Organizer::factory()->create();
+    $owner = $organizer->owner;
+    $rejected = Event::factory()->create(['organizer_id' => $organizer->id, 'status' => 'n']);
+
+    EiServer::actingAs($owner)->tool(DuplicateEvent::class, ['event_slug' => $rejected->slug])
         ->assertOk()->assertSee('Not linked');
 });

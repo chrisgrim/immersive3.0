@@ -1020,7 +1020,11 @@ class UpdateEvent extends Tool
     /** @return array<string, mixed>|Response the request, or why it was refused */
     private function askToJoin(Event $event, array $join, User $user): array|Response
     {
-        if (in_array($event->status, [Event::STATUS_IN_REVIEW, ...Event::LIVE_STATUSES], true)) {
+        // A moderator may still file a listing in review under a show (a tour
+        // submitted stop by stop); it already says what it says, so nothing is filled.
+        $inReview = $event->status === Event::STATUS_IN_REVIEW && $user->isModerator();
+
+        if (! $inReview && in_array($event->status, [Event::STATUS_IN_REVIEW, ...Event::LIVE_STATUSES], true)) {
             return Response::error('Only a draft asks to join a show from here. The other fields were saved. A moderator can link a live listing.');
         }
 
@@ -1035,7 +1039,7 @@ class UpdateEvent extends Tool
 
         try {
             $request = app(RequestLink::class)->handle($event, $target, $user);
-            $filled = app(PrefillFromShow::class)->handle($event, $target, $user);
+            $filled = $inReview ? [] : app(PrefillFromShow::class)->handle($event, $target, $user);
         } catch (ValidationException $e) {
             $reason = collect($e->errors())->flatten()->first();
 
@@ -1056,8 +1060,8 @@ class UpdateEvent extends Tool
             'category_id' => $schema->integer()->description('Category id from list-event-attributes (pass attendance_type_id there to see only compatible categories; an incompatible category gets dissociated).'),
             'genres' => $schema->array()->description('1-10 genre objects, at least 1 required before submission: [{"id": 1, "name": "Horror"}]. Ids from list-event-attributes; a new name without an id creates a user genre — prefer existing ones.'),
             'special_thanks' => $schema->string()->description('Names to thank, one per line. Kept on the listing; not shown publicly yet.'),
-            'project_id' => $schema->integer()->description('Your own draft only: ask to join this show (from list-projects). Fills empty fields from the show and your earlier run.'),
-            'source_event_id' => $schema->integer()->description('Your own draft only: ask to join this standalone listing, which becomes a show when approved.'),
+            'project_id' => $schema->integer()->description('Your own draft only (moderators: also one in review): ask to join this show (from list-projects). Fills empty fields of a draft from the show and your earlier run.'),
+            'source_event_id' => $schema->integer()->description('Your own draft only (moderators: also one in review): ask to join this standalone listing, which becomes a show when approved. The listing joined can be a draft or in review too, like the first stop of a tour: the link happens once both are approved.'),
             'location' => $schema->object()->description('First ask the user: is it AT A VENUE (a theatre, bar, hotel, gallery: a named space with its own page) or SOMEWHERE ELSE (a park, the streets, a home, a hidden location)? Say which in kind: "venue" or "place". At a venue: send venue_id (from search-venues; if it is not there, propose-venue) with kind "venue"; its address is copied and the address fields here are ignored. Somewhere else: send the address fields with kind "place" and no venue_id; venue is then just a label for the place, never a venue. Leave kind out only when the user has not said. A new address without venue_id takes the venue off. A hidden location is always "place" and never has a venue. For in-person events: {kind ("venue" or "place"), venue (display name, max 80 chars: longer is rejected), home (street number), street, city, region, region_long, country, country_long, postal_code, latitude, longitude, hiddenLocationToggle (bool), hiddenLocation}. Use geocode-address to resolve the exact fields from a human address and confirm the match with the user. If the location is a secret (hiddenLocationToggle=true), hiddenLocation must explain how attendees learn the address.'),
             'remotelocations' => $schema->array()->description('For remote events, 1-10 platforms, at least 1 required before submission: [{"name": "Zoom"}].'),
             'remote_description' => $schema->string()->description('For remote events: how attendees join, max 3000 chars.'),

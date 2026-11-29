@@ -404,6 +404,9 @@ class AdminEventController extends Controller
                 return $status;
             });
 
+            // A tour's waiting stops may have joined it as it went live (Event's saved hook).
+            $event->refresh();
+
             // After the commit: it deletes the old files, and a rollback does
             // not bring those back. A failure leaves the pictures where they
             // were, which still works.
@@ -493,6 +496,24 @@ class AdminEventController extends Controller
             if ($link['pending']) {
                 $this->links->reject($link['pending'], $moderator, $link['note']);
             }
+
+            return;
+        }
+
+        // Joining a listing still in review: it stays asked, and joins when
+        // that one is approved. Who made the show and its address are set then.
+        // Read again under a lock, with what it asks to join: a withdrawn or
+        // moved request is decided (and refused) the usual way below.
+        if ($link['action'] === 'confirm' && $link['pending']) {
+            $link['pending'] = ProjectLinkRequest::whereKey($link['pending']->id)->lockForUpdate()->first() ?? $link['pending'];
+        }
+
+        if ($link['action'] === 'confirm' && $link['pending']?->isPending() && $this->links->waitsForSource($link['pending'], lock: true)) {
+            if ($link['maker'] || $link['slug']) {
+                throw ValidationException::withMessages(['link' => 'The listing this joins is not approved yet. Set who made the show and its address on the show run page once it exists.']);
+            }
+
+            $this->links->confirmWaiting($link['pending'], $moderator);
 
             return;
         }

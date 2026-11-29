@@ -51,7 +51,12 @@
             </div>
         </div>
 
-        <div v-if="joining" class="mt-6 space-y-4">
+        <p v-if="waiting" class="mt-6 text-xl p-6 rounded-2xl bg-neutral-100" data-link-waits>
+            "{{ requestedName }}" is not approved and public yet. Approve this listing as usual: it joins the show
+            by itself once "{{ requestedName }}" is approved too.
+        </p>
+
+        <div v-else-if="joining" class="mt-6 space-y-4">
             <p class="text-gray-600">
                 {{ targetName }}. Made by {{ maker?.name ?? targetMaker ?? 'nobody yet' }}.
                 <span v-if="makesProject">Approving makes the show run's page from that listing.</span>
@@ -124,6 +129,7 @@ const requestedName = computed(() => request.value?.project?.name ?? request.val
 const requestedMaker = computed(() => (request.value?.project ?? request.value?.source_event)?.organizer?.name);
 
 const choosing = computed(() => action.value === 'change');
+const waiting = computed(() => action.value === 'confirm' && Boolean(request.value?.waits));
 const joining = computed(() => action.value === 'confirm' || (choosing.value && target.value !== null));
 const targetName = computed(() => (choosing.value ? target.value?.name : requestedName.value));
 const targetMaker = computed(() => (choosing.value ? target.value?.organizer?.name : requestedMaker.value));
@@ -175,6 +181,10 @@ const decision = computed(() => {
     const link = { action: action.value };
     if (choosing.value) {
         link[target.value.type === 'listing' ? 'source_event_id' : 'project_id'] = target.value.id;
+    }
+    // A waiting stop sets neither: they are set on the show run page once it exists.
+    if (waiting.value) {
+        return link;
     }
     if (maker.value) {
         link.organizer_id = maker.value.id;

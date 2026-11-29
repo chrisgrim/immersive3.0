@@ -31,6 +31,12 @@ class LinkReview
         foreach ($events as $event) {
             $event->setAttribute('link_request', isset($requests[$event->id]) ? $this->present($requests[$event->id]) : null);
 
+            // The review screen only (a query or two each): the stop it joins
+            // is not public yet, so confirming makes it wait and join by itself then.
+            if ($withMatches && isset($requests[$event->id])) {
+                $event->setAttribute('link_request', [...$event->link_request, 'waits' => app(LinkEventToProject::class)->waitsForSource($requests[$event->id])]);
+            }
+
             if ($withMatches) {
                 $event->setAttribute('name_matches', $this->suggest->handle((string) $event->name, $event->id, $viewer));
             }

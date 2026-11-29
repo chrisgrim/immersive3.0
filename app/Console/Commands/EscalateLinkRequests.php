@@ -28,6 +28,15 @@ class EscalateLinkRequests extends Command
             // Live listings only: one in review is in the moderators' own queue,
             // and its clock starts again when it goes live.
             ->whereHas('event', fn ($q) => $q->whereIn('status', Event::LIVE_STATUSES))
+            // Nor one waiting on a tour's first stop that is not published yet
+            // (embargoed included): nothing can be decided before. A turned-down
+            // one does escalate.
+            ->whereDoesntHave('sourceEvent', fn ($s) => $s->whereNull('project_id')->whereNotIn('status', [Event::STATUS_PUBLISHED, Event::STATUS_REJECTED]))
+            // Nor a stop a moderator already confirmed, still waiting for its
+            // first stop to be published (embargoed, or itself waiting on another).
+            ->whereNot(fn ($q) => $q->whereNotNull('waiting_confirmed_at')
+                ->whereHas('sourceEvent', fn ($s) => $s->whereNull('project_id')->where('status', '!=', Event::STATUS_REJECTED)->where(fn ($s) => $s->where('status', Event::STATUS_EMBARGOED)
+                    ->orWhereHas('linkRequests', fn ($r) => $r->pending()->whereNotNull('waiting_confirmed_at')))))
             ->with(['event.organizer', 'project', 'sourceEvent'])
             ->chunkById(100, function ($requests) use ($notifier, &$escalated) {
                 foreach ($requests as $request) {

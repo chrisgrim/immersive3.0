@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Projects\LinkEventToProject;
 use App\Actions\Projects\RequestLink;
 use App\Actions\Projects\TellKeeper;
 use App\Jobs\RetryEventSearchIndex;
@@ -203,6 +204,39 @@ class Event extends Model
             $started->each(fn (ProjectLinkRequest $request) => app(TellKeeper::class)->requestWaiting($request));
         });
 
+        // Sent back from live: a moderator's earlier confirm of its waiting
+        // link no longer stands, the next review decides it again.
+        static::saved(function (Event $event) {
+            if ($event->wasChanged('status') && ! in_array($event->status, self::LIVE_STATUSES, true)
+                && in_array($event->getOriginal('status'), self::LIVE_STATUSES, true)) {
+                ProjectLinkRequest::pending()->where('event_id', $event->id)
+                    ->update(['waiting_confirmed_by' => null, 'waiting_confirmed_at' => null]);
+            }
+        });
+
+        // Published, by whichever path (approval, the embargo lifting, an
+        // admin status edit): a tour's stops that a moderator confirmed while
+        // this one was not live join it now. After the commit, so the
+        // approval's own link has happened first and a rollback joins nothing.
+        static::saved(function (Event $event) {
+            if (! $event->wasChanged('status') || $event->status !== self::STATUS_PUBLISHED
+                || $event->getOriginal('status') === self::STATUS_PUBLISHED) {
+                return;
+            }
+
+            DB::afterCommit(function () use ($event) {
+                try {
+                    $fresh = static::withoutGlobalScopes()->whereNull('deleted_at')->find($event->id);
+                    if ($fresh?->status === self::STATUS_PUBLISHED) {
+                        app(LinkEventToProject::class)->joinWaitingOn($fresh);
+                    }
+                } catch (\Throwable $e) {
+                    // The stops stay pending; the moderators get them at 72 hours.
+                    report($e);
+                }
+            });
+        });
+
         // scopeStillRunning caches the timezones in use; a zone it has not
         // seen would be read as UTC until the cache expired.
         // Taking an address an old, gone-for-good listing left behind: that
@@ -312,6 +346,15 @@ class Event extends Model
             : static::withoutGlobalScopes()->whereIn('project_id', $projectIds)->pluck('id')->all();
 
         return array_values(array_filter([...$runs, $request?->source_event_id]));
+    }
+
+    /**
+     * Not live and not turned down: a draft at any step of the wizard, or one
+     * in review. A later stop of a tour may wait on it to be approved.
+     */
+    public function isUpcoming(): bool
+    {
+        return ! in_array($this->status, [...self::LIVE_STATUSES, self::STATUS_REJECTED], true);
     }
 
     /** Whether this listing is a run of a show. */

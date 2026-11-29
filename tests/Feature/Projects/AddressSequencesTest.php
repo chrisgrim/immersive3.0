@@ -585,10 +585,18 @@ test('a duplicate of a linked run asks to join its project and copies no run fie
         ->and($request->source_event_id)->toBeNull();
 });
 
-test('a duplicate of a draft asks for nothing', function () {
+test('a duplicate of a draft asks to join it (the next stop of a tour)', function () {
     $draft = publishedListing('Unfinished', 'Chicago', ['status' => 'd', 'published_at' => null]);
 
     $draft->duplicate();
+
+    expect(ProjectLinkRequest::sole()->source_event_id)->toBe($draft->id);
+});
+
+test('a duplicate of a rejected listing asks for nothing', function () {
+    $rejected = publishedListing('Turned Down', 'Chicago', ['status' => 'n', 'published_at' => null]);
+
+    $rejected->duplicate();
 
     expect(ProjectLinkRequest::count())->toBe(0);
 });

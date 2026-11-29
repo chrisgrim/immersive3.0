@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Scopes\LatestPublishedFirstScope;
 use App\Services\ImageHandler;
 use App\Support\Projects\InstanceAddress;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -124,6 +125,148 @@ class LinkEventToProject
 
             return $project;
         }));
+    }
+
+    /**
+     * A request waiting on a listing that is not live yet: the next stop of a
+     * tour, asking to join a first stop that is still a draft or in review,
+     * embargoed, or live but itself a confirmed stop still waiting on another.
+     * Confirming it records the moderator (confirmWaiting), and it joins once
+     * that stop is published. $lock reads the stop under a row lock (inside
+     * an approval), so a stop published a moment ago is seen as it is now.
+     */
+    public function waitsForSource(ProjectLinkRequest $request, bool $lock = false, int $depth = 0): bool
+    {
+        if ($request->project_id !== null || $request->source_event_id === null) {
+            return false;
+        }
+
+        $source = Event::withoutGlobalScope(LatestPublishedFirstScope::class)->whereKey($request->source_event_id)
+            ->when($lock, fn ($q) => $q->reorder()->lockForUpdate())->first();
+
+        if ($source === null || $source->isLinked()) {
+            return false;
+        }
+
+        // Embargoed too: a show made from it now would show what it keeps hidden.
+        if ($source->isUpcoming() || $source->status === Event::STATUS_EMBARGOED) {
+            return true;
+        }
+
+        // Live, but itself a confirmed stop still waiting on another: a tour's chain.
+        $own = in_array($source->status, Event::LIVE_STATUSES, true)
+            ? ProjectLinkRequest::pending()->where('event_id', $source->id)->whereNotNull('waiting_confirmed_at')
+                ->when($lock, fn ($q) => $q->lockForUpdate())->latest('id')->first()
+            : null;
+
+        return $own !== null && $depth < 10 && $this->waitsForSource($own, $lock, $depth + 1);
+    }
+
+    public function confirmWaiting(ProjectLinkRequest $request, User $moderator): void
+    {
+        $request->update(['waiting_confirmed_by' => $moderator->id, 'waiting_confirmed_at' => now()]);
+        AuditLog::record($request, 'link_request.confirmed_waiting', $moderator, ['event_id' => $request->event_id]);
+    }
+
+    /**
+     * The tour stops a moderator confirmed while $source was not published,
+     * linked now that it is: a tour becomes one show once its first stop is.
+     * Its own confirmed request goes first, if what it asked to join is ready.
+     * Each joins as the moderator who confirmed it, and only a stop that has
+     * joined brings the stops waiting on it (a failed one leaves its branch
+     * pending for the moderators, never split off into a show of its own).
+     * Nothing unconfirmed is decided here. Returns how many joined.
+     */
+    public function joinWaitingOn(Event $source): int
+    {
+        $joined = 0;
+        $own = $source->isLinked() ? null : $source->pendingLinkRequest();
+
+        if ($own !== null) {
+            // Its own request goes first. Still waiting on another, undecided,
+            // or refused: the stops after it wait too, never split off into a
+            // show of their own (which would withdraw its request unseen).
+            if ($own->waiting_confirmed_at === null || $this->waitsForSource($own) || ! $this->joinConfirmed($own)) {
+                return 0;
+            }
+
+            $joined++;
+            $source->refresh();
+        }
+
+        return $joined + $this->joinDependents($source);
+    }
+
+    /**
+     * In waves: the confirmed requests asking to join a stop that has joined
+     * (or, once it is a run, its show, where closeRequests moved them), until
+     * a wave joins nobody. A stop that fails keeps the ones waiting on it.
+     */
+    private function joinDependents(Event $source): int
+    {
+        $joinedStops = [$source->id];
+        $joined = 0;
+
+        for ($wave = 0; $wave < 100; $wave++) {
+            $projectId = Event::withoutGlobalScopes()->whereKey($source->id)->value('project_id');
+
+            $ids = ProjectLinkRequest::pending()
+                ->whereNotNull('waiting_confirmed_at')
+                ->where(fn ($q) => $q->whereIn('source_event_id', $joinedStops)
+                    ->when($projectId, fn ($q) => $q->orWhere('project_id', $projectId)))
+                ->orderBy('id')
+                ->pluck('id');
+
+            $now = 0;
+
+            foreach ($ids as $id) {
+                $request = ProjectLinkRequest::find($id);
+
+                if ($request !== null && $this->joinConfirmed($request)) {
+                    $now++;
+                    $joinedStops[] = $request->event_id;
+                }
+            }
+
+            if ($now === 0) {
+                break;
+            }
+
+            $joined += $now;
+        }
+
+        return $joined;
+    }
+
+    /** One confirmed request, decided as the moderator who confirmed it. */
+    private function joinConfirmed(ProjectLinkRequest $request): bool
+    {
+        $request->refresh();
+        $run = $request->isPending() ? Event::withoutGlobalScope(LatestPublishedFirstScope::class)->find($request->event_id) : null;
+        $moderator = $request->waiting_confirmed_by ? User::find($request->waiting_confirmed_by) : null;
+
+        if ($run === null || ! in_array($run->status, Event::LIVE_STATUSES, true) || ! $moderator?->isModerator()) {
+            return false;
+        }
+
+        // The notices are written by whoever is acting: here the moderator who
+        // confirmed it, never whoever happened to publish the first stop (an
+        // organizer lifting an embargo) or nobody (the cron). This runs after
+        // the publish's commit, so the link's own notices go out inside.
+        $previous = auth()->user();
+        auth()->setUser($moderator);
+
+        try {
+            $this->approve($request, $moderator);
+
+            return true;
+        } catch (ValidationException|AuthorizationException $e) {
+            Log::warning("Link request {$request->id} did not join: ".$e->getMessage());
+
+            return false;
+        } finally {
+            $previous ? auth()->setUser($previous) : auth()->forgetUser();
+        }
     }
 
     /**
@@ -313,6 +456,12 @@ class LinkEventToProject
         if ($source->trashed() || ! in_array($source->status, Event::LIVE_STATUSES, true)) {
             $this->refuse('The listing this asked to join is not live.');
         }
+
+        // A show made from an embargoed listing would show what it keeps
+        // hidden once a published run is in it.
+        if ($source->status === Event::STATUS_EMBARGOED && $run->status === Event::STATUS_PUBLISHED) {
+            $this->refuse('The listing this asked to join is embargoed. It can join once that one is published.');
+        }
     }
 
     /** $joining: the listing joining it at once, whose address the show may take too. */
@@ -421,7 +570,18 @@ class LinkEventToProject
             ProjectLinkRequest::whereKey($waiting->modelKeys())
                 ->update(['project_id' => $project->id, 'source_event_id' => null]);
 
-            $waiting->filter->submitted_at->each(fn (ProjectLinkRequest $other) => app(TellKeeper::class)->requestWaiting($other->refresh()));
+            // A moderator confirmed them for the listing, not for a show its
+            // keeper alone let it into: that keeper decides them now.
+            if (! $actor->isModerator()) {
+                ProjectLinkRequest::whereKey($waiting->modelKeys())
+                    ->update(['waiting_confirmed_by' => null, 'waiting_confirmed_at' => null]);
+                $waiting->each->refresh();
+            }
+
+            // A confirmed stop joins by itself in a moment: nobody is asked.
+            $waiting->filter->submitted_at
+                ->filter(fn (ProjectLinkRequest $other) => $other->refresh()->waiting_confirmed_at === null)
+                ->each(fn (ProjectLinkRequest $other) => app(TellKeeper::class)->requestWaiting($other));
         }
     }
 

@@ -110,7 +110,7 @@ class DuplicateEvent extends Tool
             return Response::error('You cannot start a show run from that event.');
         }
 
-        $joining = ProjectLinkRequest::pending()->where('event_id', $copy->id)->with('project:id,name', 'sourceEvent:id,name')->first();
+        $joining = ProjectLinkRequest::pending()->where('event_id', $copy->id)->with('project:id,name', 'sourceEvent:id,name,status')->first();
         $copy = $copy->fresh();
         // Pictures are copied file by file and a failed one is skipped: say what really came.
         $pictures = $copy->images()->count();
@@ -132,10 +132,12 @@ class DuplicateEvent extends Tool
                 'started_now' => $started !== null,
                 'note' => $started
                     ? "A show run page now exists for \"{$source->name}\", whose address moved under it. Deleting this draft on the website undoes it. The copy joins once EI approves it."
-                    : 'It joins once EI approves the new event.',
+                    : ($joining->sourceEvent && ! in_array($joining->sourceEvent->status, Event::LIVE_STATUSES, true)
+                        ? "It joins once EI approves both this and \"{$joining->sourceEvent->name}\", in either order."
+                        : 'It joins once EI approves the new event.'),
             ] : ($asRun ? [
                 'joining' => null,
-                'note' => 'Not linked: an event can only join a show once it is live. After the source is published, use update-event with source_event_id (or project_id) on the copy.',
+                'note' => 'Not linked: a copy joins an event that is published, a draft or in review. Once the source is one of those, use update-event with source_event_id (or project_id) on the copy.',
             ] : null),
         ]);
     }

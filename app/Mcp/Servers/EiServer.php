@@ -127,6 +127,9 @@ class EiServer extends Server
     A touring show's next city: `duplicate-event` on an earlier run copies its
     details and pictures as a new run (then `update-event` for the location,
     dates and tickets); ask the user before `start_show_run` on a live event.
+    A whole new tour at once works too: every stop can ask to join the first
+    stop while it is still a draft or in review (a copy of it asks by itself),
+    and they all become one show when the first stop is approved.
     Then confirm warnings, age range, accessibility, address and tickets with
     the user before `submit-event-for-review` with `details_confirmed`. In person,
     ask venue or somewhere else (step 4) and say it in `location.kind`; a venue

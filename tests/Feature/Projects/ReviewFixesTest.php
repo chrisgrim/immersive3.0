@@ -566,18 +566,21 @@ test('only a moderator, and only a picture', function () {
 
 // ----- the second look -----
 
-test('a team cannot ask to join its own draft, which approval would refuse anyway', function () {
+test('a team can ask to join its own draft or listing in review (a tour\'s first stop), not a rejected one', function () {
     $organizer = Organizer::where('user_id', $this->stranger->id)->first();
-    $listing = publishedListing('Mine', 'Rome', [], $organizer);
 
-    foreach (['d', '0', 'r', 'n'] as $status) {
+    foreach (['d', '0', 'r'] as $status) {
+        $listing = publishedListing('Mine '.$status, 'Rome', [], $organizer);
         $draft = publishedListing('Draft '.$status, 'Paris', ['status' => $status], $organizer);
 
-        expect(fn () => app(RequestLink::class)->handle($listing, $draft, $this->stranger))
-            ->toThrow(ValidationException::class, RequestLink::UNAVAILABLE);
+        expect(app(RequestLink::class)->handle($listing, $draft, $this->stranger)->source_event_id)->toBe($draft->id);
     }
 
-    expect(ProjectLinkRequest::count())->toBe(0);
+    $listing = publishedListing('Mine n', 'Rome', [], $organizer);
+    $rejected = publishedListing('Draft n', 'Paris', ['status' => 'n'], $organizer);
+
+    expect(fn () => app(RequestLink::class)->handle($listing, $rejected, $this->stranger))
+        ->toThrow(ValidationException::class, RequestLink::UNAVAILABLE);
 });
 
 test('a listing in review with an embargo ahead stays out of a stranger\'s duplicate check', function () {
