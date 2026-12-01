@@ -60,7 +60,8 @@ export const capacityLine = (min, max) => {
     if (min == null && max == null) return null;
     const say = (n) => (n >= CAPACITY_TOP ? `${CAPACITY_TOP.toLocaleString('en-US')}+` : n.toLocaleString('en-US'));
     let range;
-    if (min == null) range = `Up to ${say(max)}`;
+    // "Up to 1,000+" says nothing: a top of 1000+ alone reads "1,000+".
+    if (min == null) range = max >= CAPACITY_TOP ? say(max) : `Up to ${say(max)}`;
     else if (max == null) range = min >= CAPACITY_TOP ? say(min) : `At least ${say(min)}`;
     else range = min === max ? say(min) : `${say(min)} to ${say(max)}`;
     return `${range} ${(max ?? min) === 1 ? 'person' : 'people'}`;

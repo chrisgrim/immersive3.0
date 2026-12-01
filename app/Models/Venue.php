@@ -259,7 +259,8 @@ class Venue extends Model
 
         $say = fn (int $n) => $n >= self::CAPACITY_TOP ? number_format(self::CAPACITY_TOP).'+' : number_format($n);
         $range = match (true) {
-            $min === null => 'Up to '.$say($max),
+            // "Up to 1,000+" says nothing: a top of 1000+ alone reads "1,000+".
+            $min === null => $max >= self::CAPACITY_TOP ? $say($max) : 'Up to '.$say($max),
             $max === null => $min >= self::CAPACITY_TOP ? $say($min) : 'At least '.$say($min),
             $min === $max => $say($min),
             default => $say($min).' to '.$say($max),

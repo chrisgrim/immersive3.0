@@ -44,9 +44,34 @@ class OrganizerRules
             'threadsHandle' => ['nullable', 'string', 'max:31', 'regex:/^@?[A-Za-z0-9._]+$/'],
             // A Bluesky handle is a domain name: name.bsky.social or the organization's own.
             'blueskyHandle' => ['nullable', 'string', 'max:253', 'regex:/^@?([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/'],
-            // A LinkedIn page link (company or person); https:// may be left off.
-            'linkedinUrl' => ['nullable', 'string', 'max:240', 'regex:/^(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/[^\s]+$/i'],
+            'linkedinUrl' => self::linkedinRule(),
         ];
+    }
+
+    /**
+     * A LinkedIn page link, as LinkedIn makes them: linkedin.com (or a country's
+     * uk.linkedin.com) then company, in (a person), school or showcase, then the
+     * page's name (LinkedIn allows 3 to 100 characters for a person's; non-Latin
+     * names arrive %-encoded, so longer). https:// may be left off, and anything
+     * after the name (?trk=..., /about/) is allowed in: linkedinCanonical() drops it.
+     */
+    public const LINKEDIN = '#^(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/(company|in|school|showcase)/([A-Za-z0-9\-_.%]{2,300})(?:[/?\#]\S*)?$#i';
+
+    /** @return array<int, string> */
+    public static function linkedinRule(): array
+    {
+        // A pasted link with tracking on the end can be long; what is kept is short.
+        return ['sometimes', 'nullable', 'string', 'max:2000', 'regex:'.self::LINKEDIN];
+    }
+
+    /** The one way a LinkedIn link is kept: https://www.linkedin.com/company/name. */
+    public static function linkedinCanonical(?string $url): ?string
+    {
+        if (! filled($url) || ! preg_match(self::LINKEDIN, trim($url), $match)) {
+            return filled($url) ? $url : null;
+        }
+
+        return 'https://www.linkedin.com/'.strtolower($match[1]).'/'.$match[2];
     }
 
     /** The fields shown with an "@" in front, stored without one. */
@@ -57,7 +82,7 @@ class OrganizerRules
 
     /**
      * Tidies validated contact fields before saving: no leading "@" on a
-     * handle (see normalizeHandle()), and a LinkedIn link always starts with https://.
+     * handle (see normalizeHandle()), and a LinkedIn link kept one way (linkedinCanonical()).
      */
     public static function tidy(array $data): array
     {
@@ -67,8 +92,8 @@ class OrganizerRules
             }
         }
 
-        if (array_key_exists('linkedinUrl', $data) && filled($data['linkedinUrl'])) {
-            $data['linkedinUrl'] = 'https://'.preg_replace('#^https?://#i', '', trim($data['linkedinUrl']));
+        if (array_key_exists('linkedinUrl', $data)) {
+            $data['linkedinUrl'] = self::linkedinCanonical($data['linkedinUrl']);
         }
 
         return $data;
@@ -113,7 +138,7 @@ class OrganizerRules
             'blueskyHandle.max' => 'The Bluesky handle is too long.',
             'blueskyHandle.regex' => 'A Bluesky handle looks like name.bsky.social.',
             'linkedinUrl.max' => 'The LinkedIn link is too long.',
-            'linkedinUrl.regex' => 'Paste the LinkedIn page link, like linkedin.com/company/your-company.',
+            'linkedinUrl.regex' => 'Paste the link to a LinkedIn page, like linkedin.com/company/your-company.',
             'image.required' => 'An image file is required.',
             'image.image' => 'The file must be an image.',
             'image.mimes' => 'The image must be a file of type: jpeg, png, jpg, webp, avif.',

@@ -254,7 +254,7 @@ const contactFields = [
     { key: 'twitterHandle', label: 'X (Twitter)', type: 'text', prefix: '@', max: 15 },
     { key: 'threadsHandle', label: 'Threads', type: 'text', prefix: '@', max: 30 },
     { key: 'blueskyHandle', label: 'Bluesky', type: 'text', prefix: '@', placeholder: 'name.bsky.social', max: 253 },
-    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 240 },
+    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 2000 },
 ];
 
 const capacitySummary = computed(() => capacityLine(venue.capacity_min, venue.capacity_max));

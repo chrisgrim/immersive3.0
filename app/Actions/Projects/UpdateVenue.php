@@ -57,7 +57,7 @@ class UpdateVenue
         // a Bluesky handle is a domain name (name.bsky.social); a LinkedIn page link.
         'threadsHandle' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9._]+$/'],
         'blueskyHandle' => ['sometimes', 'nullable', 'string', 'max:253', 'regex:/^([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/'],
-        'linkedinUrl' => ['sometimes', 'nullable', 'string', 'max:240', 'regex:/^(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/[^\s]+$/i'],
+        'linkedinUrl' => ['sometimes', 'nullable', 'string', 'max:2000', 'regex:'.OrganizerRules::LINKEDIN],
 
         // How many people fit: the smallest and largest audience, 1 to 1000 (1000 = "1000+").
         'capacity_min' => ['sometimes', 'nullable', 'integer', 'between:1,1000'],
@@ -146,9 +146,9 @@ class UpdateVenue
             throw ValidationException::withMessages(['capacity_max' => 'The largest audience cannot be smaller than the smallest.']);
         }
 
-        // A LinkedIn link always starts with https://.
-        if (filled($validated['linkedinUrl'] ?? null)) {
-            $validated['linkedinUrl'] = 'https://'.preg_replace('#^https?://#i', '', trim($validated['linkedinUrl']));
+        // A LinkedIn link kept one way: https://www.linkedin.com/company/name.
+        if (array_key_exists('linkedinUrl', $validated)) {
+            $validated['linkedinUrl'] = OrganizerRules::linkedinCanonical($validated['linkedinUrl']);
         }
 
         // Known tiles only, one age at most.

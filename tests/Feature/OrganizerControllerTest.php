@@ -272,7 +272,7 @@ test('update saves Threads, Bluesky and LinkedIn, tidied', function () {
     $organizer->refresh();
     expect($organizer->threadsHandle)->toBe('my.threads')
         ->and($organizer->blueskyHandle)->toBe('me.bsky.social')
-        ->and($organizer->linkedinUrl)->toBe('https://linkedin.com/company/my-company');
+        ->and($organizer->linkedinUrl)->toBe('https://www.linkedin.com/company/my-company');
 });
 
 test('update refuses a Bluesky handle or LinkedIn link it cannot read', function () {

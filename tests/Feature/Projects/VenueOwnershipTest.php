@@ -401,18 +401,26 @@ test('Threads, Bluesky and LinkedIn: tidied as typed or pasted, and linked on th
     ])->assertOk()
         ->assertJsonPath('threadsHandle', 'albert.hall')
         ->assertJsonPath('blueskyHandle', 'albert.bsky.social')
-        ->assertJsonPath('linkedinUrl', 'https://linkedin.com/company/albert-theatre');
+        ->assertJsonPath('linkedinUrl', 'https://www.linkedin.com/company/albert-theatre');
 
     $this->get($this->venue->publicPath())
         ->assertSee('https://www.threads.com/@albert.hall', false)
         ->assertSee('https://bsky.app/profile/albert.bsky.social', false)
-        ->assertSee('https://linkedin.com/company/albert-theatre', false);
+        ->assertSee('https://www.linkedin.com/company/albert-theatre', false);
 
-    // A pasted Bluesky profile link becomes the handle; a LinkedIn link stays inside the column once https:// is added.
+    // A pasted Bluesky profile link becomes the handle.
     $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['blueskyHandle' => 'https://bsky.app/profile/albert.bsky.social'])
         ->assertOk()->assertJsonPath('blueskyHandle', 'albert.bsky.social');
-    $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['linkedinUrl' => 'linkedin.com/company/'.str_repeat('a', 230)])
-        ->assertJsonValidationErrors('linkedinUrl');
+    // A LinkedIn link pasted with tracking, a country's address or a sub-page is kept one way.
+    $long = 'https://uk.linkedin.com/company/Albert-Theatre/about/?trk=public_profile_'.str_repeat('x', 300).'#top';
+    $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['linkedinUrl' => $long])
+        ->assertOk()->assertJsonPath('linkedinUrl', 'https://www.linkedin.com/company/Albert-Theatre');
+    $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['linkedinUrl' => 'www.linkedin.com/in/jane-doe-123'])
+        ->assertOk()->assertJsonPath('linkedinUrl', 'https://www.linkedin.com/in/jane-doe-123');
+    // Not a page: the home page, a post, a page name past LinkedIn's length, another site.
+    foreach (['linkedin.com', 'linkedin.com/feed/update/urn:li:activity:1', 'linkedin.com/company/'.str_repeat('a', 301), 'https://linkedin.com.evil.example/company/a', 'javascript:alert(1)//linkedin.com/company/x'] as $bad) {
+        $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['linkedinUrl' => $bad])->assertJsonValidationErrors('linkedinUrl');
+    }
 
     $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", [
         'threadsHandle' => 'has space',
@@ -439,6 +447,8 @@ test('capacity: 1 to 1000+, the top never under the bottom, and shown with the v
     // Only a top, only a bottom (a top under the saved bottom is refused), and cleared again.
     $save(['capacity_min' => null, 'capacity_max' => 40])->assertOk();
     expect($this->venue->fresh()->capacityLine())->toBe('Up to 40 people');
+    $this->venue->update(['capacity_min' => null, 'capacity_max' => 1000]);
+    expect($this->venue->fresh()->capacityLine())->toBe('1,000+ people');
     $save(['capacity_min' => 50, 'capacity_max' => null])->assertOk();
     expect($this->venue->fresh()->capacityLine())->toBe('At least 50 people');
     $save(['capacity_max' => 30])->assertJsonValidationErrors('capacity_max');

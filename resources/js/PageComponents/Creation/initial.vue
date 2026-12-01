@@ -441,7 +441,7 @@ const rules = {
             $autoDirty: true
         },
         linkedinUrl: {
-            maxLength: maxLength(240),
+            maxLength: maxLength(2000),
             $autoDirty: true
         }
     }

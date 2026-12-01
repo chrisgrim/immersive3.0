@@ -209,7 +209,7 @@ const CONTACT_FIELDS = [
     { key: 'twitterHandle', label: 'X (Twitter)', type: 'text', prefix: '@', max: 15 },
     { key: 'threadsHandle', label: 'Threads', type: 'text', prefix: '@', max: 30 },
     { key: 'blueskyHandle', label: 'Bluesky', type: 'text', prefix: '@', placeholder: 'name.bsky.social', max: 253 },
-    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 240 },
+    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 2000 },
 ];
 
 const venue = ref(props.venue);
@@ -387,6 +387,8 @@ const saveStep = async () => {
     if (fieldsFor[step.value]) {
         const response = await axios.post(`/venues/${slug}`, fieldsFor[step.value]());
         venue.value = response.data;
+        // The contact boxes show what was kept: a pasted profile link comes back as the name alone.
+        if (step.value === 'Socials') CONTACT.forEach((key) => { form[key] = response.data[key] ?? ''; });
         // A rename moves its address: keep the page on the new one.
         if (response.data.slug && response.data.slug !== slug) {
             window.history.replaceState({}, '', `/venues/${response.data.slug}/setup?step=${step.value}`);
