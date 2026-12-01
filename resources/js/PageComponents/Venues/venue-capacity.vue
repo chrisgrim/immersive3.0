@@ -83,11 +83,12 @@ const nearest = (value) => {
 const positions = computed({
     get: () => [nearest(min.value ?? 1), nearest(max.value ?? TOP)],
     // Only the end that moved: a typed 105 at the other end stays 105, and an
-    // end never set stays unset.
+    // end never set stays unset. A moved end stops at the other end's real
+    // number: dragging the top down to 100 against a typed 105 gives 105, not 105 to 100.
     set: ([low, high]) => {
         const [wasLow, wasHigh] = positions.value;
-        if (low !== wasLow) min.value = STOPS[low];
-        if (high !== wasHigh) max.value = STOPS[high];
+        if (low !== wasLow) min.value = max.value !== null ? Math.min(STOPS[low], max.value) : STOPS[low];
+        if (high !== wasHigh) max.value = min.value !== null ? Math.max(STOPS[high], min.value) : STOPS[high];
     },
 });
 

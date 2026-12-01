@@ -44,6 +44,8 @@ describe('venue-create.vue', () => {
         expect(wrapper.vm.step).toBe('Socials');
 
         await wrapper.find('[data-social="website"]').setValue('https://lowry.example');
+        // A pasted profile link fits the handle box whole; the site cuts it down to the handle.
+        expect(Number(wrapper.find('[data-social="threadsHandle"]').attributes('maxlength'))).toBeGreaterThan('https://www.threads.net/@albert.hall'.length);
         axios.post.mockResolvedValueOnce({ data: { id: 5, slug: 'temp-one', photos: [], max_photos: 4 } });
         await wrapper.find('[data-next]').trigger('click');
         await flushPromises();
@@ -94,6 +96,19 @@ describe('venue-create.vue', () => {
         await flushPromises();
         expect(wrapper.vm.form.capacity_min).toBe(83);
         expect(wrapper.vm.form.capacity_max).toBe(550);
+        // A handle dragged onto the other end's stop stops at its typed number, never past it.
+        await wrapper.find('[data-capacity="min"]').setValue('105');
+        await wrapper.find('[data-capacity="max"]').setValue('200');
+        // 105 sits at the 100 stop (index 99): the top dragged there gives 105, not 105 to 100.
+        slider.vm.$emit('update:modelValue', [99, 99]);
+        await flushPromises();
+        expect([wrapper.vm.form.capacity_min, wrapper.vm.form.capacity_max]).toEqual([105, 105]);
+        // 106 sits at the 110 stop (index 100): the bottom dragged there gives 106, not 110 to 106.
+        await wrapper.find('[data-capacity="min"]').setValue('50');
+        await wrapper.find('[data-capacity="max"]').setValue('106');
+        slider.vm.$emit('update:modelValue', [100, 100]);
+        await flushPromises();
+        expect([wrapper.vm.form.capacity_min, wrapper.vm.form.capacity_max]).toEqual([106, 106]);
         await wrapper.find('[data-capacity="max"]').setValue('1000');
         await wrapper.find('[data-capacity="min"]').setValue('80');
 

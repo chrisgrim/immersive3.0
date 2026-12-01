@@ -85,7 +85,7 @@
                             <!-- Refused by the server: the box goes red with the reason under it, as on event creation. -->
                             <span class="mt-1 flex items-center rounded-[1.2rem] border overflow-hidden" :class="fieldErrors[field.key] ? 'border-red-500 focus-within:shadow-focus-error' : 'border-[#dddddd] focus-within:border-[#222222]'">
                                 <span v-if="field.prefix" class="pl-4 text-[#6a6a6a] font-normal flex-shrink-0">{{ field.prefix }}</span>
-                                <input v-model="form[field.key]" :type="field.type" :placeholder="field.placeholder" :maxlength="field.max" class="flex-1 min-w-0 p-4 border-0 font-normal focus:ring-0 focus:outline-none" :data-social="field.key" :aria-invalid="Boolean(fieldErrors[field.key])" @input="onContactInput(field.key)">
+                                <input v-model="form[field.key]" :type="field.type" :placeholder="field.placeholder" :maxlength="field.prefix ? 255 : field.max" class="flex-1 min-w-0 p-4 border-0 font-normal focus:ring-0 focus:outline-none" :data-social="field.key" :aria-invalid="Boolean(fieldErrors[field.key])" @input="onContactInput(field.key)">
                             </span>
                             <span v-if="fieldErrors[field.key]" class="block mt-2 text-[1.3rem] leading-[1.8rem] text-red-500 font-normal" :data-field-error="field.key">{{ fieldErrors[field.key] }}</span>
                         </label>

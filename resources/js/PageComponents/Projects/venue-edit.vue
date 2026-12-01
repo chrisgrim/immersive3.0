@@ -158,7 +158,7 @@
                                             <!-- Refused by the server: the box goes red with the reason under it. -->
                                             <div class="mt-2 flex items-center border rounded-2xl overflow-hidden" :class="fieldErrors[field.key] ? 'border-red-500 focus-within:shadow-focus-error' : 'border-[#222222] focus-within:shadow-focus-black'">
                                                 <span v-if="field.prefix" class="pl-4 text-neutral-500 flex-shrink-0">{{ field.prefix }}</span>
-                                                <input v-model="form[field.key]" :type="field.type" :placeholder="field.placeholder" :maxlength="field.max" class="flex-1 min-w-0 p-4 border-0 focus:ring-0" :aria-invalid="Boolean(fieldErrors[field.key])" @input="onContactInput(field.key)" />
+                                                <input v-model="form[field.key]" :type="field.type" :placeholder="field.placeholder" :maxlength="field.prefix ? 255 : field.max" class="flex-1 min-w-0 p-4 border-0 focus:ring-0" :aria-invalid="Boolean(fieldErrors[field.key])" @input="onContactInput(field.key)" />
                                             </div>
                                             <span v-if="fieldErrors[field.key]" class="block mt-2 text-1xl text-red-500 leading-tight" :data-field-error="field.key">{{ fieldErrors[field.key] }}</span>
                                         </label>
