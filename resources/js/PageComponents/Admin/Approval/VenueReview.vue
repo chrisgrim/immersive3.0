@@ -47,6 +47,12 @@
                         <p v-if="props.venue?.directions" class="mt-6 whitespace-pre-line text-gray-600 text-xl">{{ props.venue.directions }}</p>
                     </div>
 
+                    <!-- How many people fit, as the venue page will say it -->
+                    <div v-if="capacity" class="p-8 shadow-custom-1 rounded-3xl" data-review-capacity>
+                        <h3 class="text-xl font-semibold mb-6">Capacity</h3>
+                        <p class="text-2xl">{{ capacity }}</p>
+                    </div>
+
                     <!-- Contact, as an organizer review shows its links -->
                     <div class="p-8 shadow-custom-1 rounded-3xl">
                         <h3 class="text-xl font-semibold mb-6">Social Links & Contact</h3>
@@ -188,11 +194,12 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import axios from 'axios';
 import { RiMailLine, RiPhoneLine, RiTwitterLine, RiInstagramLine, RiFacebookBoxLine, RiGlobalLine, RiTiktokLine, RiThreadsLine, RiBlueskyLine, RiLinkedinBoxLine } from '@remixicon/vue';
 import LoadingSpinner from '@/GlobalComponents/loading-spinner.vue';
 import VenueMap from '../../EventShow/venue-map.vue';
+import { capacityLine } from '../../Venues/amenity-icons.js';
 
 const props = defineProps({
     venue: { type: Object, required: true },
@@ -212,6 +219,7 @@ const socialMediaList = [
 ];
 
 const imageUrl = import.meta.env.VITE_IMAGE_URL;
+const capacity = computed(() => capacityLine(props.venue?.capacity_min ?? null, props.venue?.capacity_max ?? null));
 const showQuestionModal = ref(false);
 const question = ref('');
 const error = ref('');

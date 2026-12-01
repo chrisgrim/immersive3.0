@@ -88,7 +88,7 @@
                             <div class="p-8">
                                 <!-- Kept mounted so unsaved photo changes survive switching sections. -->
                                 <main v-show="currentStep === 'Image'" class="w-full min-h-fit">
-                                    <PhotoGalleryEdit ref="gallery" :photos="venue.photos" :max="venue.max_photos" shape="landscape" noun="venue" />
+                                    <PhotoGalleryEdit ref="gallery" :photos="venue.photos" :max="venue.max_photos" shape="landscape" noun="venue" title="Add Photos Of Your Venue (Optional)" />
                                 </main>
                                 <main v-if="currentStep === 'Name'" class="w-full min-h-fit">
                                     <h2>What's this venue called?</h2>
@@ -110,12 +110,12 @@
                                         placeholder="Upstairs studio, Hall B..."
                                         class="p-4 border rounded-2xl block w-full border-[#222222] focus:border-black focus:shadow-focus-black"
                                     />
-                                    <p class="text-black font-medium mt-10 mb-4">Description</p>
+                                    <p class="text-black font-medium mt-10 mb-4">Venue Description</p>
                                     <textarea
                                         v-model="form.description"
                                         rows="9"
                                         maxlength="5000"
-                                        placeholder="Tell people about this venue"
+                                        placeholder="Share details that matter to patrons &amp; producers"
                                         class="p-4 border rounded-2xl block w-full border-[#222222] focus:border-black focus:shadow-focus-black"
                                     />
                                     <div class="flex justify-end mt-1 text-gray-500">{{ form.description.length }}/5000</div>
@@ -254,7 +254,7 @@ const contactFields = [
     { key: 'twitterHandle', label: 'X (Twitter)', type: 'text', prefix: '@', max: 15 },
     { key: 'threadsHandle', label: 'Threads', type: 'text', prefix: '@', max: 30 },
     { key: 'blueskyHandle', label: 'Bluesky', type: 'text', prefix: '@', placeholder: 'name.bsky.social', max: 253 },
-    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 255 },
+    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 240 },
 ];
 
 const capacitySummary = computed(() => capacityLine(venue.capacity_min, venue.capacity_max));

@@ -248,7 +248,7 @@ class Venue extends Model
     /** The top of the capacity range: a venue at it holds this many or more. */
     public const CAPACITY_TOP = 1000;
 
-    /** How many people fit, in words ("20 to 80 people", "1000+ people"), or null when not set. */
+    /** How many people fit, in words ("20 to 80 people", "Up to 40 people", "At least 50 people", "1000+ people"), or null when not set. */
     public function capacityLine(): ?string
     {
         $min = $this->capacity_min;
@@ -260,7 +260,8 @@ class Venue extends Model
         $say = fn (int $n) => $n >= self::CAPACITY_TOP ? number_format(self::CAPACITY_TOP).'+' : number_format($n);
         $range = match (true) {
             $min === null => 'Up to '.$say($max),
-            $max === null || $min === $max => $say($min),
+            $max === null => $min >= self::CAPACITY_TOP ? $say($min) : 'At least '.$say($min),
+            $min === $max => $say($min),
             default => $say($min).' to '.$say($max),
         };
 

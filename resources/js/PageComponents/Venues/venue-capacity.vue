@@ -2,7 +2,9 @@
     <!-- Capacity, as Airbnb's price range: a thin line with two round handles,
          then Minimum and Maximum boxes under it that can be typed in too. The
          top end is 1000, shown as "1000+". Optional: nothing is saved until a
-         handle is moved or a number typed, and Clear takes it back off. -->
+         handle is moved or a number typed, and Clear takes it back off. Moving
+         one handle sets that end only: the top alone reads "Up to 80", the
+         bottom alone "At least 50". -->
     <div data-venue-capacity>
         <div class="px-[1.6rem]">
             <VueSlider
@@ -17,8 +19,8 @@
                 :rail-style="{ backgroundColor: '#dddddd' }"
                 :process-style="{ backgroundColor: isSet ? '#222222' : '#dddddd' }"
                 :dot-style="{ backgroundColor: '#ffffff', border: '1px solid #b0b0b0', boxShadow: '0 2px 4px rgba(0,0,0,0.18)' }"
+                :tooltip-formatter="[(i) => `Minimum capacity ${spoken(min, i)}`, (i) => `Maximum capacity ${spoken(max, i)}`]"
                 class="py-[1.6rem]"
-                aria-label="Capacity"
             />
         </div>
 
@@ -80,11 +82,22 @@ const nearest = (value) => {
 
 const positions = computed({
     get: () => [nearest(min.value ?? 1), nearest(max.value ?? TOP)],
+    // Only the end that moved: a typed 105 at the other end stays 105, and an
+    // end never set stays unset.
     set: ([low, high]) => {
-        min.value = STOPS[low];
-        max.value = STOPS[high];
+        const [wasLow, wasHigh] = positions.value;
+        if (low !== wasLow) min.value = STOPS[low];
+        if (high !== wasHigh) max.value = STOPS[high];
     },
 });
+
+// What a screen reader says for a handle: people, not the stop's number.
+// (The template hands over the number itself, not the model.)
+const spoken = (saved, index) => {
+    if (saved === null && (index === 0 || index === STOPS.length - 1)) return 'not set';
+    const value = saved !== null && nearest(saved) === index ? saved : STOPS[index];
+    return value >= TOP ? `${TOP} or more` : String(value);
+};
 
 const shown = (key) => {
     const value = key === 'min' ? min.value : max.value;
@@ -95,8 +108,9 @@ const summary = computed(() => capacityLine(min.value, max.value));
 
 // A typed number: digits only, 1 to 1000; the other end moves if they would cross.
 const typed = (key, event) => {
-    const digits = String(event.target.value).replace(/[^\d]/g, '');
-    const value = digits === '' ? null : Math.min(TOP, Math.max(1, Number(digits)));
+    // "1,250" is 1250; "12.5" is 12; "-40" is 1 (the smallest).
+    const number = Number.parseInt(String(event.target.value).replace(/[,\s]/g, ''), 10);
+    const value = Number.isNaN(number) ? null : Math.min(TOP, Math.max(1, number));
     if (key === 'min') {
         min.value = value;
         if (value !== null && max.value !== null && max.value < value) max.value = value;

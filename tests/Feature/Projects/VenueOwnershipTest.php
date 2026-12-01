@@ -408,6 +408,12 @@ test('Threads, Bluesky and LinkedIn: tidied as typed or pasted, and linked on th
         ->assertSee('https://bsky.app/profile/albert.bsky.social', false)
         ->assertSee('https://linkedin.com/company/albert-theatre', false);
 
+    // A pasted Bluesky profile link becomes the handle; a LinkedIn link stays inside the column once https:// is added.
+    $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['blueskyHandle' => 'https://bsky.app/profile/albert.bsky.social'])
+        ->assertOk()->assertJsonPath('blueskyHandle', 'albert.bsky.social');
+    $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['linkedinUrl' => 'linkedin.com/company/'.str_repeat('a', 230)])
+        ->assertJsonValidationErrors('linkedinUrl');
+
     $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", [
         'threadsHandle' => 'has space',
         'blueskyHandle' => 'albert',
@@ -430,9 +436,12 @@ test('capacity: 1 to 1000+, the top never under the bottom, and shown with the v
     $save(['capacity_min' => 80, 'capacity_max' => 20])->assertJsonValidationErrors('capacity_max');
     $save(['capacity_min' => 0, 'capacity_max' => 1001])->assertJsonValidationErrors(['capacity_min', 'capacity_max']);
 
-    // Only a top, and cleared again.
+    // Only a top, only a bottom (a top under the saved bottom is refused), and cleared again.
     $save(['capacity_min' => null, 'capacity_max' => 40])->assertOk();
     expect($this->venue->fresh()->capacityLine())->toBe('Up to 40 people');
+    $save(['capacity_min' => 50, 'capacity_max' => null])->assertOk();
+    expect($this->venue->fresh()->capacityLine())->toBe('At least 50 people');
+    $save(['capacity_max' => 30])->assertJsonValidationErrors('capacity_max');
     $save(['capacity_min' => null, 'capacity_max' => null])->assertOk();
     $this->get($this->venue->publicPath())->assertDontSee('data-venue-capacity-line', false);
 });

@@ -87,6 +87,15 @@ describe('venue-create.vue', () => {
         expect(wrapper.vm.form.capacity_min).toBe(80);
         await wrapper.find('[data-capacity="max"]').setValue('5000');
         expect(wrapper.find('[data-capacity="max"]').element.value).toBe('1000+');
+        // Moving one handle leaves a typed number at the other end alone.
+        await wrapper.find('[data-capacity="min"]').setValue('83');
+        const slider = wrapper.findComponent({ name: 'VueSlider' });
+        slider.vm.$emit('update:modelValue', [82, 140]);
+        await flushPromises();
+        expect(wrapper.vm.form.capacity_min).toBe(83);
+        expect(wrapper.vm.form.capacity_max).toBe(550);
+        await wrapper.find('[data-capacity="max"]').setValue('1000');
+        await wrapper.find('[data-capacity="min"]').setValue('80');
 
         axios.post.mockResolvedValueOnce({ data: { slug: 'the-lowry-hotel', amenities: ['bar'], capacity_min: 80, capacity_max: 1000 } });
         await wrapper.find('[data-next]').trigger('click');

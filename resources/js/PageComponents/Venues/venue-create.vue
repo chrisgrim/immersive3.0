@@ -11,13 +11,14 @@
                 <a href="/hosting/venues" aria-label="Your venues" class="flex items-center gap-3 md:gap-4 flex-shrink-0">
                     <img src="/storage/website-files/Everything_Immersive_logo_Short.png" alt="EI" class="w-12 h-12">
                     <!-- Nudged down to sit on the logo's letters, not the image's empty top. -->
-                    <span class="h-[2.6rem] w-px bg-[#dddddd] translate-y-[0.2rem]" aria-hidden="true"></span>
-                    <span class="text-[1.6rem] leading-none font-semibold text-[#222222] translate-y-[0.8rem]">Venue</span>
+                    <span class="hidden sm:block h-[2.6rem] w-px bg-[#dddddd] translate-y-[0.2rem]" aria-hidden="true"></span>
+                    <!-- Not on a phone: it would crowd Tips, Questions? and Save & exit. -->
+                    <span class="hidden sm:block text-[1.6rem] leading-none font-semibold text-[#222222] translate-y-[0.8rem]">Venue</span>
                 </a>
                 <div class="flex items-center gap-2 md:gap-3">
                     <TipsButton />
                     <a href="mailto:support@everythingimmersive.com?subject=Adding a venue" class="inline-flex items-center h-[3.6rem] md:h-[4rem] px-[1.3rem] md:px-[1.7rem] rounded-full border border-[#dddddd] hover:border-[#222222] bg-white text-[1.3rem] md:text-[1.4rem] font-semibold text-[#222222]">Questions?</a>
-                    <button type="button" :disabled="busy" class="inline-flex items-center h-[3.6rem] md:h-[4rem] px-[1.3rem] md:px-[1.7rem] rounded-full border border-[#dddddd] hover:border-[#222222] bg-white text-[1.3rem] md:text-[1.4rem] font-semibold text-[#222222] disabled:opacity-50" data-save-exit @click="saveAndExit">Save &amp; exit</button>
+                    <button type="button" :disabled="busy" class="inline-flex items-center h-[3.6rem] md:h-[4rem] px-[1.3rem] md:px-[1.7rem] rounded-full border border-[#dddddd] hover:border-[#222222] bg-white text-[1.3rem] md:text-[1.4rem] font-semibold text-[#222222] whitespace-nowrap disabled:opacity-50" data-save-exit @click="saveAndExit">Save &amp; exit</button>
                 </div>
             </div>
         </div>
@@ -208,7 +209,7 @@ const CONTACT_FIELDS = [
     { key: 'twitterHandle', label: 'X (Twitter)', type: 'text', prefix: '@', max: 15 },
     { key: 'threadsHandle', label: 'Threads', type: 'text', prefix: '@', max: 30 },
     { key: 'blueskyHandle', label: 'Bluesky', type: 'text', prefix: '@', placeholder: 'name.bsky.social', max: 253 },
-    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 255 },
+    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 240 },
 ];
 
 const venue = ref(props.venue);
