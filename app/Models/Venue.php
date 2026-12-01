@@ -23,9 +23,9 @@ class Venue extends Model
 
     public const APPROVED = 'approved';
 
-    protected $casts = ['claimed_at' => 'datetime', 'amenities' => 'array'];
+    protected $casts = ['claimed_at' => 'datetime', 'amenities' => 'array', 'capacity_min' => 'integer', 'capacity_max' => 'integer'];
 
-    protected $fillable = ['slug', 'name', 'room', 'home', 'street', 'city', 'region', 'region_long', 'country', 'country_long', 'postal_code', 'longitude', 'latitude', 'description', 'directions', 'largeImagePath', 'thumbImagePath', 'status', 'merged_into_id', 'website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'twitterHandle', 'tiktokHandle', 'amenities'];
+    protected $fillable = ['slug', 'name', 'room', 'home', 'street', 'city', 'region', 'region_long', 'country', 'country_long', 'postal_code', 'longitude', 'latitude', 'description', 'directions', 'largeImagePath', 'thumbImagePath', 'status', 'merged_into_id', 'website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'twitterHandle', 'tiktokHandle', 'threadsHandle', 'blueskyHandle', 'linkedinUrl', 'amenities', 'capacity_min', 'capacity_max'];
 
     protected static function booted(): void
     {
@@ -183,6 +183,10 @@ class Venue extends Model
             $this->facebookHandle ? ['ri-facebook-line', $this->facebookHandle, 'https://facebook.com/'.rawurlencode($this->facebookHandle)] : null,
             $this->tiktokHandle ? ['ri-global-line', 'TikTok @'.$handle($this->tiktokHandle), 'https://www.tiktok.com/@'.rawurlencode($handle($this->tiktokHandle))] : null,
             $this->twitterHandle ? ['ri-twitter-line', '@'.$handle($this->twitterHandle), 'https://x.com/'.rawurlencode($handle($this->twitterHandle))] : null,
+            // Not in the icon sprite: drawn in place (SocialIcons).
+            $this->threadsHandle ? ['svg:threads', '@'.$handle($this->threadsHandle), 'https://www.threads.com/@'.rawurlencode($handle($this->threadsHandle))] : null,
+            $this->blueskyHandle ? ['svg:bluesky', '@'.$handle($this->blueskyHandle), 'https://bsky.app/profile/'.rawurlencode($handle($this->blueskyHandle))] : null,
+            $this->linkedinUrl ? ['svg:linkedin', 'LinkedIn', $this->linkedinUrl] : null,
         ]));
     }
 
@@ -239,6 +243,28 @@ class Venue extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(Organizer::class, 'organizer_id');
+    }
+
+    /** The top of the capacity range: a venue at it holds this many or more. */
+    public const CAPACITY_TOP = 1000;
+
+    /** How many people fit, in words ("20 to 80 people", "1000+ people"), or null when not set. */
+    public function capacityLine(): ?string
+    {
+        $min = $this->capacity_min;
+        $max = $this->capacity_max;
+        if ($min === null && $max === null) {
+            return null;
+        }
+
+        $say = fn (int $n) => $n >= self::CAPACITY_TOP ? number_format(self::CAPACITY_TOP).'+' : number_format($n);
+        $range = match (true) {
+            $min === null => 'Up to '.$say($max),
+            $max === null || $min === $max => $say($min),
+            default => $say($min).' to '.$say($max),
+        };
+
+        return $range.' '.(($max ?? $min) === 1 ? 'person' : 'people');
     }
 
     public function images(): MorphMany

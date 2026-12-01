@@ -81,11 +81,25 @@ describe('venue-create.vue', () => {
         const food = wrapper.find('[data-amenity-group="food_drink"]');
         await food.find('input').trigger('focus');
         await food.findAll('li').find((li) => li.text() === 'Bar').trigger('click');
-        axios.post.mockResolvedValueOnce({ data: { slug: 'the-lowry-hotel', amenities: ['bar'] } });
+        // Capacity typed in the boxes under the slider; a top under the bottom moves the bottom down.
+        await wrapper.find('[data-capacity="min"]').setValue('120');
+        await wrapper.find('[data-capacity="max"]').setValue('80');
+        expect(wrapper.vm.form.capacity_min).toBe(80);
+        await wrapper.find('[data-capacity="max"]').setValue('5000');
+        expect(wrapper.find('[data-capacity="max"]').element.value).toBe('1000+');
+
+        axios.post.mockResolvedValueOnce({ data: { slug: 'the-lowry-hotel', amenities: ['bar'], capacity_min: 80, capacity_max: 1000 } });
         await wrapper.find('[data-next]').trigger('click');
         await flushPromises();
-        expect(axios.post).toHaveBeenCalledWith('/venues/the-lowry-hotel', { amenities: ['bar'] });
+        expect(axios.post).toHaveBeenCalledWith('/venues/the-lowry-hotel', { amenities: ['bar'], capacity_min: 80, capacity_max: 1000 });
+        // Venue Features now comes before the description.
+        expect(wrapper.vm.step).toBe('About');
+
+        axios.post.mockResolvedValueOnce({ data: { slug: 'the-lowry-hotel' } });
+        await wrapper.find('[data-next]').trigger('click');
+        await flushPromises();
         expect(wrapper.vm.step).toBe('Review');
+        expect(wrapper.find('[data-review-part="Amenities"]').text()).toContain('80 to 1,000+ people');
 
         axios.post.mockResolvedValueOnce({ data: { slug: 'the-lowry-hotel', status: 'pending' } });
         await wrapper.find('[data-next]').trigger('click');

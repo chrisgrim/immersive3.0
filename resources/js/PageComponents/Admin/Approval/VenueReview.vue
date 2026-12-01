@@ -190,7 +190,7 @@
 <script setup>
 import { ref } from 'vue';
 import axios from 'axios';
-import { RiMailLine, RiPhoneLine, RiTwitterLine, RiInstagramLine, RiFacebookBoxLine, RiGlobalLine, RiTiktokLine } from '@remixicon/vue';
+import { RiMailLine, RiPhoneLine, RiTwitterLine, RiInstagramLine, RiFacebookBoxLine, RiGlobalLine, RiTiktokLine, RiThreadsLine, RiBlueskyLine, RiLinkedinBoxLine } from '@remixicon/vue';
 import LoadingSpinner from '@/GlobalComponents/loading-spinner.vue';
 import VenueMap from '../../EventShow/venue-map.vue';
 
@@ -206,6 +206,9 @@ const socialMediaList = [
     { model: 'facebookHandle', icon: RiFacebookBoxLine, placeholder: 'Facebook URL' },
     { model: 'tiktokHandle', icon: RiTiktokLine, placeholder: 'TikTok Handle' },
     { model: 'twitterHandle', icon: RiTwitterLine, placeholder: 'Twitter Handle' },
+    { model: 'threadsHandle', icon: RiThreadsLine, placeholder: 'Threads Handle' },
+    { model: 'blueskyHandle', icon: RiBlueskyLine, placeholder: 'Bluesky Handle' },
+    { model: 'linkedinUrl', icon: RiLinkedinBoxLine, placeholder: 'LinkedIn Link' },
 ];
 
 const imageUrl = import.meta.env.VITE_IMAGE_URL;

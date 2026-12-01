@@ -199,7 +199,7 @@
                                 <svg width="20" height="20" class="w-[2rem] h-[2rem] text-[#222222]" xmlns="http://www.w3.org/2000/svg"><use xlink:href="/storage/website-files/icons.svg#ri-book-open-line" /></svg>
                             </div>
                             <div class="min-w-0 text-left">
-                                <p class="text-[1.4rem] leading-[1.8rem] font-medium text-[#222222] transform-none group-hover:underline">How to get there</p>
+                                <p class="text-[1.4rem] leading-[1.8rem] font-medium text-[#222222] transform-none group-hover:underline">Transportation Info</p>
                                 <p class="text-[1.4rem] leading-[1.8rem] text-[#6c6c6c] transform-none line-clamp-1">{{ $venue->directions }}</p>
                             </div>
                         </a>
@@ -209,7 +209,11 @@
                     @foreach($venue->contactLinks() as [$icon, $label, $href])
                         <a href="{{ $href }}" @if(str_starts_with($href, 'http')) target="_blank" rel="nofollow noopener noreferrer" @endif class="flex items-center gap-[2.2rem] group">
                             <div class="w-[3.6rem] h-[3.6rem] flex-shrink-0 rounded-full bg-[#f7f7f7] flex items-center justify-center">
-                                <svg width="20" height="20" class="w-[2rem] h-[2rem] text-[#222222]" xmlns="http://www.w3.org/2000/svg"><use xlink:href="/storage/website-files/icons.svg#{{ $icon }}" /></svg>
+                                @if(str_starts_with($icon, 'svg:'))
+                                    @include('venues.social-icon', ['name' => substr($icon, 4), 'class' => 'w-[2rem] h-[2rem] text-[#222222]'])
+                                @else
+                                    <svg width="20" height="20" class="w-[2rem] h-[2rem] text-[#222222]" xmlns="http://www.w3.org/2000/svg"><use xlink:href="/storage/website-files/icons.svg#{{ $icon }}" /></svg>
+                                @endif
                             </div>
                             <p class="min-w-0 text-left text-[1.4rem] leading-[1.8rem] font-medium text-[#222222] transform-none truncate group-hover:underline">{{ $label }}</p>
                         </a>
@@ -225,22 +229,28 @@
             {{-- Below the photos, in the right-hand column on a computer. --}}
             <div class="min-w-0 mt-[4.8rem] lg:col-start-2 lg:row-start-2">
             {{-- What it has, from the tiles picked when it was added or edited. --}}
-            @if(\App\Support\Projects\VenueAmenities::clean($venue->amenities))
+            {{-- And how many people fit, when the venue said. --}}
+            @if(\App\Support\Projects\VenueAmenities::clean($venue->amenities) || $venue->capacityLine())
                 <section class="mb-[4.8rem]">
-                    <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-[2.4rem]">What's there</h2>
-                    <vue-venue-amenities :keys="pageData.amenities"></vue-venue-amenities>
+                    <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-[2.4rem]">Venue Features</h2>
+                    @if($venue->capacityLine())
+                        <p class="mb-[2rem] text-[1.6rem] leading-[2.2rem] text-[#222222] transform-none" data-venue-capacity-line><span class="font-semibold">Capacity:</span> {{ $venue->capacityLine() }}</p>
+                    @endif
+                    @if(\App\Support\Projects\VenueAmenities::clean($venue->amenities))
+                        <vue-venue-amenities :keys="pageData.amenities"></vue-venue-amenities>
+                    @endif
                 </section>
             @endif
             @if($photos->isNotEmpty() && $hasMap)
                 <section>
-                    <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-[2.4rem]">Where it is</h2>
+                    <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-[2.4rem]">Location</h2>
                     <vue-venue-map :venue="pageData.venue" box-class="h-[32rem] rounded-[2.4rem]"></vue-venue-map>
                 </section>
             @endif
 
             @if($venue->directions)
                 <section id="how-to-get-there" class="{{ $photos->isNotEmpty() && $hasMap ? 'mt-[4.8rem]' : '' }} scroll-mt-[12rem]">
-                    <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-[1.6rem]">How to get there</h2>
+                    <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-[1.6rem]">Transportation Info</h2>
                     {{-- Vue compiles this page and collapses newlines, so they are breaks. --}}
                     <p class="text-[1.6rem] leading-[2.2rem] text-[#222222] transform-none break-words">{!! \App\Support\VueSafe::html(nl2br(e($venue->directions), false)) !!}</p>
                 </section>

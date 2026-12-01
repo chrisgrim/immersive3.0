@@ -11,6 +11,7 @@ use App\Support\Projects\VenueAmenities;
 use App\Support\Validation\OrganizerRules;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Editing a venue's own page: the same for the team that keeps it and for
@@ -52,6 +53,16 @@ class UpdateVenue
         'facebookHandle' => ['sometimes', 'nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9.\-]+$/'],
         'twitterHandle' => ['sometimes', 'nullable', 'string', 'max:15', 'regex:/^[A-Za-z0-9_]+$/'],
         'tiktokHandle' => ['sometimes', 'nullable', 'string', 'max:24', 'regex:/^[A-Za-z0-9._]+$/'],
+        // As an organization's (OrganizerRules::contact): Threads letters, numbers, . and _;
+        // a Bluesky handle is a domain name (name.bsky.social); a LinkedIn page link.
+        'threadsHandle' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9._]+$/'],
+        'blueskyHandle' => ['sometimes', 'nullable', 'string', 'max:253', 'regex:/^([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/'],
+        'linkedinUrl' => ['sometimes', 'nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/[^\s]+$/i'],
+
+        // How many people fit: the smallest and largest audience, 1 to 1000 (1000 = "1000+").
+        'capacity_min' => ['sometimes', 'nullable', 'integer', 'between:1,1000'],
+        // Never under the smallest: checked in handle(), since gte refuses a top with no bottom.
+        'capacity_max' => ['sometimes', 'nullable', 'integer', 'between:1,1000'],
 
         // What it has, from the tiles (VenueAmenities): all optional.
         'amenities' => ['sometimes', 'nullable', 'array', 'max:50'],
@@ -72,6 +83,14 @@ class UpdateVenue
         'twitterHandle.regex' => 'An X name has only letters, numbers and underscores.',
         'tiktokHandle.regex' => 'A TikTok name has only letters, numbers, dots and underscores.',
         'tiktokHandle.max' => 'A TikTok name is at most 24 characters.',
+        'threadsHandle.regex' => 'A Threads name has only letters, numbers, dots and underscores.',
+        'threadsHandle.max' => 'A Threads name is at most 30 characters.',
+        'blueskyHandle.regex' => 'A Bluesky handle looks like name.bsky.social.',
+        'blueskyHandle.max' => 'That Bluesky handle is too long.',
+        'linkedinUrl.regex' => 'Paste the LinkedIn page link, like linkedin.com/company/your-venue.',
+        'linkedinUrl.max' => 'That LinkedIn link is too long.',
+        'capacity_min.between' => 'The smallest audience is between 1 and 1000.',
+        'capacity_max.between' => 'The largest audience is between 1 and 1000 (1000 means 1000 or more).',
         'latitude.required' => 'Pick the address from the list so the map knows where it is.',
         'latitude.required_with' => 'Pick the address from the list so the map knows where it is.',
         'longitude.required_with' => 'Pick the address from the list so the map knows where it is.',
@@ -94,7 +113,7 @@ class UpdateVenue
             $request->merge(['phone' => preg_match('/^\d{10}$/', $phone) ? substr($phone, 0, 3).'-'.substr($phone, 3, 3).'-'.substr($phone, 6) : ($phone ?: null)]);
         }
         // A handle with its "@", or a pasted profile link, becomes the name alone.
-        $sites = ['instagramHandle' => 'instagram\.com', 'facebookHandle' => '(?:m\.)?facebook\.com|fb\.com', 'twitterHandle' => 'twitter\.com|x\.com', 'tiktokHandle' => 'tiktok\.com'];
+        $sites = ['instagramHandle' => 'instagram\.com', 'facebookHandle' => '(?:m\.)?facebook\.com|fb\.com', 'twitterHandle' => 'twitter\.com|x\.com', 'tiktokHandle' => 'tiktok\.com', 'threadsHandle' => 'threads\.(?:com|net)', 'blueskyHandle' => 'bsky\.app/profile'];
         foreach ($sites as $field => $host) {
             $handle = $request->input($field);
             if (! is_string($handle)) {
@@ -115,10 +134,21 @@ class UpdateVenue
     public function handle(Venue $venue, array $validated, User $actor): Venue
     {
         // A typed "@" is dropped: every page puts its own in front.
-        foreach (['instagramHandle', 'twitterHandle', 'tiktokHandle'] as $handle) {
+        foreach (['instagramHandle', 'twitterHandle', 'tiktokHandle', 'threadsHandle', 'blueskyHandle'] as $handle) {
             if (array_key_exists($handle, $validated)) {
                 $validated[$handle] = OrganizerRules::normalizeHandle($validated[$handle]);
             }
+        }
+
+        $min = array_key_exists('capacity_min', $validated) ? $validated['capacity_min'] : $venue->capacity_min;
+        $max = array_key_exists('capacity_max', $validated) ? $validated['capacity_max'] : $venue->capacity_max;
+        if ($min !== null && $max !== null && $max < $min) {
+            throw ValidationException::withMessages(['capacity_max' => 'The largest audience cannot be smaller than the smallest.']);
+        }
+
+        // A LinkedIn link always starts with https://.
+        if (filled($validated['linkedinUrl'] ?? null)) {
+            $validated['linkedinUrl'] = 'https://'.preg_replace('#^https?://#i', '', trim($validated['linkedinUrl']));
         }
 
         // Known tiles only, one age at most.

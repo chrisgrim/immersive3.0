@@ -7,7 +7,7 @@ import {
     RiParkingBoxLine, RiParkingLine, RiCarLine, RiTrainLine, RiBikeLine,
     RiGobletLine, RiRestaurantLine, RiCupLine,
     RiShirtLine, RiLock2Line, RiArmchairLine, RiSnowflakeLine, RiFireLine, RiTreeLine,
-    RiParentLine, RiShieldUserLine, RiBeerLine, RiCheckLine,
+    RiParentLine, RiShieldUserLine, RiBeerLine, RiCheckLine, RiForbid2Line, RiKnifeLine,
 } from '@remixicon/vue';
 import catalog from '../../../data/venue-amenities.json';
 
@@ -22,9 +22,12 @@ export const AMENITY_ICONS = {
     street_parking: RiCarLine,
     public_transit: RiTrainLine,
     bike_parking: RiBikeLine,
+    no_parking: RiForbid2Line,
     bar: RiGobletLine,
     food: RiRestaurantLine,
     alcohol_free: RiCupLine,
+    // Alcohol-Free Venue has no icon of its own (Noah's note): the plain tick.
+    full_kitchen: RiKnifeLine,
     coat_check: RiShirtLine,
     lockers: RiLock2Line,
     seating: RiArmchairLine,
@@ -50,3 +53,12 @@ const AMENITY_GROUP_OF = Object.fromEntries(catalog.amenities.map((amenity) => [
 export const amenityLabel = (item) => (typeof item === 'string' ? AMENITY_LABELS[item] : item?.label) || null;
 export const amenityGroup = (item) => (typeof item === 'string' ? AMENITY_GROUP_OF[item] : item?.group) || null;
 export const amenityIcon = (item) => (typeof item === 'string' && AMENITY_ICONS[item]) || RiCheckLine;
+
+// How many people fit, in words, as Venue::capacityLine() says it on the venue page.
+export const CAPACITY_TOP = 1000;
+export const capacityLine = (min, max) => {
+    if (min == null && max == null) return null;
+    const say = (n) => (n >= CAPACITY_TOP ? `${CAPACITY_TOP.toLocaleString('en-US')}+` : n.toLocaleString('en-US'));
+    const range = min == null ? `Up to ${say(max)}` : (max == null || min === max ? say(min) : `${say(min)} to ${say(max)}`);
+    return `${range} ${(max ?? min) === 1 ? 'person' : 'people'}`;
+};

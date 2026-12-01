@@ -44,16 +44,17 @@
                                         <h3 class="text-xl font-semibold mb-4 text-black">Location</h3>
                                         <p class="text-4xl text-neutral-600 mb-4 break-words">{{ venue.street || venue.home || 'No address set' }}</p>
                                         <p class="text-neutral-500 text-2xl leading-tight">{{ locality(venue) }}</p>
-                                        <p v-if="venue.directions" class="mt-2 text-neutral-500 line-clamp-1">How to get there: {{ venue.directions }}</p>
+                                        <p v-if="venue.directions" class="mt-2 text-neutral-500 line-clamp-1">Transportation Info: {{ venue.directions }}</p>
                                     </button>
 
                                     <button @click="handleNavigation('Amenities')" :class="cardClass('Amenities')">
-                                        <h3 class="text-xl font-semibold mb-4 text-black">What's there</h3>
+                                        <h3 class="text-xl font-semibold mb-4 text-black">Venue Features</h3>
+                                        <p v-if="capacitySummary" class="text-neutral-600 text-2xl mb-2">Capacity: {{ capacitySummary }}</p>
                                         <p class="text-neutral-500 text-2xl line-clamp-3 leading-tight break-words">{{ amenitySummary || 'Nothing picked yet' }}</p>
                                     </button>
 
                                     <button @click="handleNavigation('Contact')" :class="cardClass('Contact')">
-                                        <h3 class="text-xl font-semibold mb-4 text-black">Contact &amp; socials</h3>
+                                        <h3 class="text-xl font-semibold mb-4 text-black">Contact Info</h3>
                                         <div class="space-y-2">
                                             <p v-for="link in contactSummary" :key="link" class="text-neutral-600 truncate">{{ link }}</p>
                                             <p v-if="!contactSummary.length" class="text-neutral-500">No contact links set</p>
@@ -127,7 +128,7 @@
                                     <!-- The same map as the event Location step -->
                                     <AddressMap v-model="address" />
                                     <!-- How to get there belongs with where it is -->
-                                    <h3 class="mt-12 text-[1.8rem] font-medium text-[#222222]">How to get there <span class="text-[#6a6a6a] font-normal text-[1.4rem]">(optional)</span></h3>
+                                    <h3 class="mt-12 text-[1.8rem] font-medium text-[#222222]">Transportation Info <span class="text-[#6a6a6a] font-normal text-[1.4rem]">(optional)</span></h3>
                                     <textarea
                                         v-model="form.directions"
                                         rows="4"
@@ -138,14 +139,19 @@
                                 </main>
 
                                 <main v-else-if="currentStep === 'Amenities'" class="w-full min-h-fit">
-                                    <h2>What does this venue offer?</h2>
-                                    <p class="text-[1.6rem] text-[#6a6a6a] font-normal mt-3 mb-10">Pick any that apply, or add your own. All optional.</p>
+                                    <h2>Venue Features</h2>
+                                    <p class="text-[1.6rem] text-[#6a6a6a] font-normal mt-3 mb-10">Pick all that apply, or add your own. This is optional, and can be changed later.</p>
                                     <AmenityTiles v-model="form.amenities" />
+                                    <section class="mt-8">
+                                        <h3 class="text-[1.8rem] leading-[2.4rem] font-medium text-[#222222]">Capacity</h3>
+                                        <p class="mt-1 mb-6 text-[1.4rem] text-[#6a6a6a] font-normal">The smallest and largest audience it holds.</p>
+                                        <VenueCapacity v-model:min="form.capacity_min" v-model:max="form.capacity_max" />
+                                    </section>
                                 </main>
 
                                 <main v-else-if="currentStep === 'Contact'" class="w-full min-h-fit">
-                                    <h2>How can people reach the venue?</h2>
-                                    <p class="text-gray-500 mt-4">All optional. They show on the venue's page.</p>
+                                    <h2>Contact Info</h2>
+                                    <p class="text-gray-500 mt-4">The venue's website and socials. All optional; they will show on the venue's page.</p>
                                     <div class="mt-6 space-y-8">
                                         <label v-for="field in contactFields" :key="field.key" class="block">
                                             <span class="text-black font-medium">{{ field.label }}</span>
@@ -199,7 +205,8 @@ import NavBarMobile from '../Nav/nav-bar-mobile.vue';
 import PhotoGalleryEdit from './photo-gallery-edit.vue';
 import AddressMap from '@/GlobalComponents/address-map.vue';
 import AmenityTiles from '../Venues/amenity-tiles.vue';
-import { amenityLabel } from '../Venues/amenity-icons.js';
+import VenueCapacity from '../Venues/venue-capacity.vue';
+import { amenityLabel, capacityLine } from '../Venues/amenity-icons.js';
 import { phoneDashes } from '@/composables/phoneDashes';
 
 const props = defineProps({
@@ -222,7 +229,7 @@ const toast = ref(null);
 const isMobile = computed(() => window?.Laravel?.isMobile ?? false);
 
 const ADDRESS = ['home', 'street', 'city', 'region', 'region_long', 'country', 'country_long', 'postal_code', 'latitude', 'longitude'];
-const CONTACT = ['website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'twitterHandle', 'tiktokHandle'];
+const CONTACT = ['website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'twitterHandle', 'tiktokHandle', 'threadsHandle', 'blueskyHandle', 'linkedinUrl'];
 
 const formFrom = (from) => ({
     // A new name waiting for EI shows as typed, with a note under it.
@@ -231,6 +238,8 @@ const formFrom = (from) => ({
     description: from.description ?? '',
     directions: from.directions ?? '',
     amenities: [...(from.amenities ?? [])],
+    capacity_min: from.capacity_min ?? null,
+    capacity_max: from.capacity_max ?? null,
     ...Object.fromEntries(ADDRESS.map((key) => [key, from[key] ?? ''])),
     ...Object.fromEntries(CONTACT.map((key) => [key, from[key] ?? ''])),
 });
@@ -243,8 +252,12 @@ const contactFields = [
     { key: 'facebookHandle', label: 'Facebook', type: 'text', prefix: 'facebook.com/', max: 50 },
     { key: 'tiktokHandle', label: 'TikTok', type: 'text', prefix: '@', max: 30 },
     { key: 'twitterHandle', label: 'X (Twitter)', type: 'text', prefix: '@', max: 15 },
+    { key: 'threadsHandle', label: 'Threads', type: 'text', prefix: '@', max: 30 },
+    { key: 'blueskyHandle', label: 'Bluesky', type: 'text', prefix: '@', placeholder: 'name.bsky.social', max: 253 },
+    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 255 },
 ];
 
+const capacitySummary = computed(() => capacityLine(venue.capacity_min, venue.capacity_max));
 const amenitySummary = computed(() => (venue.amenities ?? []).map(amenityLabel).filter(Boolean).join(' · '));
 
 const contactSummary = computed(() => contactFields.filter((field) => venue[field.key]).map((field) => field.label));

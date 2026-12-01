@@ -123,8 +123,8 @@ class PruneBlankDrafts extends Command
     private function blankVenue(Builder $query, \DateTimeInterface $cutoff): Builder
     {
         $empty = fn (string $column) => fn (Builder $q) => $q->whereNull($column)->orWhere($column, '');
-        $query->where('status', Venue::DRAFT)->where('updated_at', '<', $cutoff)->whereNull('latitude')->whereNull('amenities');
-        foreach (['room', 'home', 'street', 'city', 'description', 'directions', 'website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'twitterHandle', 'tiktokHandle'] as $column) {
+        $query->where('status', Venue::DRAFT)->where('updated_at', '<', $cutoff)->whereNull('latitude')->whereNull('amenities')->whereNull('capacity_min')->whereNull('capacity_max');
+        foreach (['room', 'home', 'street', 'city', 'description', 'directions', 'website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'twitterHandle', 'tiktokHandle', 'threadsHandle', 'blueskyHandle', 'linkedinUrl'] as $column) {
             $query->where($empty($column));
         }
 

@@ -1,8 +1,9 @@
 <template>
     <!-- Add a venue: the event creation steps' look (Questions? / Save & exit,
          a three-part progress bar, Back / Next). Name, Location (with how to get
-         there), Socials, Photos, About, What's there, Review. The first step
-         makes it as a draft; each step saves; Finish sends it to EI. -->
+         there), Contact Info, Photos, Venue Features, Venue Description, Last Looks. The first step
+         makes it as a draft; each step saves; Finish sends it to EI. Tips opens
+         the step's Helper Boxes in a pop-up, as on the listing steps. -->
     <div class="relative w-full h-screen flex flex-col font-medium">
         <div class="h-24 md:h-[8.8rem] flex-none bg-white z-[1000]">
             <div class="px-8 md:px-[2.6rem] h-full flex justify-between items-center">
@@ -14,6 +15,7 @@
                     <span class="text-[1.6rem] leading-none font-semibold text-[#222222] translate-y-[0.8rem]">Venue</span>
                 </a>
                 <div class="flex items-center gap-2 md:gap-3">
+                    <TipsButton />
                     <a href="mailto:support@everythingimmersive.com?subject=Adding a venue" class="inline-flex items-center h-[3.6rem] md:h-[4rem] px-[1.3rem] md:px-[1.7rem] rounded-full border border-[#dddddd] hover:border-[#222222] bg-white text-[1.3rem] md:text-[1.4rem] font-semibold text-[#222222]">Questions?</a>
                     <button type="button" :disabled="busy" class="inline-flex items-center h-[3.6rem] md:h-[4rem] px-[1.3rem] md:px-[1.7rem] rounded-full border border-[#dddddd] hover:border-[#222222] bg-white text-[1.3rem] md:text-[1.4rem] font-semibold text-[#222222] disabled:opacity-50" data-save-exit @click="saveAndExit">Save &amp; exit</button>
                 </div>
@@ -68,14 +70,14 @@
                         <input v-model="form.room" type="text" autocomplete="off" maxlength="255" placeholder="Studio 2, Rooftop, Back room" class="w-full p-4 text-[1.6rem] font-normal rounded-[1.2rem] border border-[#dddddd] focus:border-[#222222] focus:outline-none" data-venue-room>
                     </div>
 
-                    <h3 class="mt-12 text-[1.8rem] font-medium text-[#222222]">How to get there <span class="text-[#6a6a6a] font-normal text-[1.4rem]">(optional)</span></h3>
+                    <h3 class="mt-12 text-[1.8rem] font-medium text-[#222222]">Transportation Info <span class="text-[#6a6a6a] font-normal text-[1.4rem]">(optional)</span></h3>
                     <textarea v-model="form.directions" rows="3" maxlength="5000" placeholder="The entrance is round the back, past the car park." class="mt-3 w-full p-4 text-[1.6rem] font-normal rounded-[1.2rem] border border-[#dddddd] focus:border-[#222222] focus:outline-none" />
                 </main>
 
-                <!-- 3. Socials -->
+                <!-- 3. Contact Info (the step is still called Socials in the address) -->
                 <main v-else-if="step === 'Socials'">
-                    <h2 class="text-black">Socials</h2>
-                    <p class="mt-3 mb-8 text-[1.6rem] text-[#6a6a6a] font-normal">Its website and socials. All optional; they show on the venue's page.</p>
+                    <h2 class="text-black">Contact Info</h2>
+                    <p class="mt-3 mb-8 text-[1.6rem] text-[#6a6a6a] font-normal">The venue's website and socials. All optional; they will show on the venue's page.</p>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <label v-for="field in CONTACT_FIELDS" :key="field.key" class="block">
                             <span class="text-[1.3rem] text-[#6a6a6a] font-normal">{{ field.label }}</span>
@@ -91,28 +93,39 @@
 
                 <!-- 4. Photos -->
                 <main v-else-if="step === 'Photos'">
-                    <PhotoGalleryEdit ref="gallery" :photos="venue?.photos ?? []" :max="venue?.max_photos ?? 4" shape="landscape" noun="venue" />
+                    <PhotoGalleryEdit ref="gallery" :photos="venue?.photos ?? []" :max="venue?.max_photos ?? 4" shape="landscape" noun="venue" title="Add Photos Of Your Venue (Optional)" />
+                    <HelperTip title="This Is Optional, But…">
+                        <p>This step is totally optional, but if the venue is available for booking it might be a good idea to put a photo up. Also if there is anything unique about the entrance which would help patrons find how to get in. (You'd be surprised how often this comes up. Or maybe, like us, you wouldn't be.)</p>
+                    </HelperTip>
                 </main>
 
-                <!-- 5. About -->
+                <!-- 6. Venue Description -->
                 <main v-else-if="step === 'About'">
-                    <h2 class="text-black">Tell people about the venue</h2>
-                    <p class="mt-3 text-[1.6rem] text-[#6a6a6a] font-normal">What it is, what it feels like, what is good to know.</p>
+                    <h2 class="text-black">Venue Description</h2>
+                    <p class="mt-3 text-[1.6rem] text-[#6a6a6a] font-normal">Share details that matter to patrons &amp; producers</p>
+                    <HelperTip title="Every Venue Has An Identity">
+                        <p>Here's a spot to tell the venue's story: highlight major &amp; special features, what community the venue serves, the programming focus (if there is one), a little history.</p>
+                    </HelperTip>
                     <textarea v-model="form.description" rows="10" maxlength="5000" class="mt-8 w-full p-4 text-[1.6rem] font-normal rounded-[1.2rem] border border-[#dddddd] focus:border-[#222222] focus:outline-none" data-venue-description />
                     <p class="mt-1 text-right text-[1.3rem] text-[#6a6a6a] font-normal">{{ form.description.length }}/5000</p>
                 </main>
 
-                <!-- 6. What's there -->
+                <!-- 5. Venue Features, and how many people fit -->
                 <main v-else-if="step === 'Amenities'">
-                    <h2 class="text-black">What does this venue offer?</h2>
-                    <p class="mt-3 mb-10 text-[1.6rem] text-[#6a6a6a] font-normal">Pick any that apply, or add your own. All optional, and you can change them later.</p>
+                    <h2 class="text-black">Venue Features</h2>
+                    <p class="mt-3 mb-10 text-[1.6rem] text-[#6a6a6a] font-normal">Pick all that apply, or add your own. This is optional, and can be changed later.</p>
                     <AmenityTiles v-model="form.amenities" />
+                    <section class="mt-8">
+                        <h3 class="text-[1.8rem] leading-[2.4rem] font-medium text-[#222222]">Capacity</h3>
+                        <p class="mt-1 mb-6 text-[1.4rem] text-[#6a6a6a] font-normal">The smallest and largest audience it holds.</p>
+                        <VenueCapacity v-model:min="form.capacity_min" v-model:max="form.capacity_max" />
+                    </section>
                 </main>
 
                 <!-- 7. Review -->
                 <main v-else-if="step === 'Review'">
-                    <h2 class="text-black">Check it over</h2>
-                    <p class="mt-3 mb-10 text-[1.6rem] text-[#6a6a6a] font-normal">When you finish, a moderator takes a look before it shows on the site.</p>
+                    <h2 class="text-black">Last Looks</h2>
+                    <p class="mt-3 mb-10 text-[1.6rem] text-[#6a6a6a] font-normal">Upon submission, a moderator will review before it will appear on the site.</p>
                     <!-- Airbnb's listing review: the card as people will see it, then
                          each part with what it says and Edit to go back to it. -->
                     <div class="rounded-[1.6rem] shadow-[0_6px_20px_rgba(0,0,0,0.12)] overflow-hidden" data-review-card>
@@ -163,12 +176,15 @@
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, provide, reactive, ref } from 'vue';
 import axios from 'axios';
 import AddressMap from '@/GlobalComponents/address-map.vue';
 import PhotoGalleryEdit from '../Projects/photo-gallery-edit.vue';
 import AmenityTiles from './amenity-tiles.vue';
-import { amenityIcon, amenityLabel } from './amenity-icons.js';
+import VenueCapacity from './venue-capacity.vue';
+import HelperTip from '../Creation/Core/Components/helper-tip.vue';
+import TipsButton from '../Creation/Core/Components/tips-button.vue';
+import { amenityIcon, amenityLabel, capacityLine } from './amenity-icons.js';
 import { phoneDashes } from '@/composables/phoneDashes';
 
 const props = defineProps({
@@ -177,11 +193,11 @@ const props = defineProps({
 });
 
 const imageUrl = import.meta.env.VITE_IMAGE_URL;
-const STEPS = ['Name', 'Location', 'Socials', 'Photos', 'About', 'Amenities', 'Review'];
+const STEPS = ['Name', 'Location', 'Socials', 'Photos', 'Amenities', 'About', 'Review'];
 // The progress bar's three parts, as on event creation.
-const PHASES = [['Name', 'Location', 'Socials'], ['Photos', 'About'], ['Amenities', 'Review']];
+const PHASES = [['Name', 'Location', 'Socials'], ['Photos', 'Amenities'], ['About', 'Review']];
 const ADDRESS = ['home', 'street', 'city', 'region', 'region_long', 'country', 'country_long', 'postal_code', 'latitude', 'longitude'];
-const CONTACT = ['website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'tiktokHandle', 'twitterHandle'];
+const CONTACT = ['website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'tiktokHandle', 'twitterHandle', 'threadsHandle', 'blueskyHandle', 'linkedinUrl'];
 const CONTACT_FIELDS = [
     { key: 'website', label: 'Website', type: 'url', placeholder: 'https://', max: 255 },
     { key: 'email', label: 'Email', type: 'email', placeholder: 'hello@venue.com', max: 255 },
@@ -190,6 +206,9 @@ const CONTACT_FIELDS = [
     { key: 'facebookHandle', label: 'Facebook', type: 'text', prefix: 'facebook.com/', max: 50 },
     { key: 'tiktokHandle', label: 'TikTok', type: 'text', prefix: '@', max: 30 },
     { key: 'twitterHandle', label: 'X (Twitter)', type: 'text', prefix: '@', max: 15 },
+    { key: 'threadsHandle', label: 'Threads', type: 'text', prefix: '@', max: 30 },
+    { key: 'blueskyHandle', label: 'Bluesky', type: 'text', prefix: '@', placeholder: 'name.bsky.social', max: 253 },
+    { key: 'linkedinUrl', label: 'LinkedIn', type: 'text', placeholder: 'linkedin.com/company/your-venue', max: 255 },
 ];
 
 const venue = ref(props.venue);
@@ -199,6 +218,8 @@ const formFrom = (from) => ({
     description: from?.description ?? '',
     directions: from?.directions ?? '',
     amenities: [...(from?.amenities ?? [])],
+    capacity_min: from?.capacity_min ?? null,
+    capacity_max: from?.capacity_max ?? null,
     ...Object.fromEntries(ADDRESS.map((key) => [key, from?.[key] ?? ''])),
     ...Object.fromEntries(CONTACT.map((key) => [key, from?.[key] ?? ''])),
 });
@@ -219,14 +240,16 @@ const reviewParts = computed(() => {
         .filter((field) => String(form[field.key] ?? '').trim())
         .map((field) => ({ label: field.label, text: `${field.prefix ?? ''}${String(form[field.key]).trim().replace(/^@/, '')}` }));
     const about = form.description ? [{ text: form.description }] : [];
-    const where = [addressLine.value && { text: addressLine.value }, form.directions && { label: 'How to get there', text: form.directions }].filter(Boolean);
+    const where = [addressLine.value && { text: addressLine.value }, form.directions && { label: 'Transportation Info', text: form.directions }].filter(Boolean);
+    const capacity = capacityLine(form.capacity_min, form.capacity_max);
+    const features = form.amenities.filter((item) => amenityLabel(item));
     return [
         { step: 'Name', title: 'Name', lines: [{ text: [form.name, form.room].filter(Boolean).join(', ') }] },
-        { step: 'Location', title: 'Where it is', lines: where, empty: where.length ? null : 'No address yet' },
-        { step: 'Socials', title: 'Website and socials', lines: contact, empty: contact.length ? null : 'None added' },
+        { step: 'Location', title: 'Location', lines: where, empty: where.length ? null : 'No address yet' },
+        { step: 'Socials', title: 'Contact Info', lines: contact, empty: contact.length ? null : 'None added' },
         { step: 'Photos', title: 'Photos', lines: [], empty: (venue.value?.photos?.length ?? 0) ? `${venue.value.photos.length} ${venue.value.photos.length === 1 ? 'photo' : 'photos'}` : 'None added' },
-        { step: 'About', title: 'About it', lines: about, clamp: true, empty: about.length ? null : 'Nothing written yet' },
-        { step: 'Amenities', title: 'What it offers', lines: [], chips: form.amenities.length ? form.amenities.filter((item) => amenityLabel(item)) : null, empty: form.amenities.length ? null : 'Nothing picked yet' },
+        { step: 'Amenities', title: 'Venue Features', lines: capacity ? [{ label: 'Capacity', text: capacity }] : [], chips: features.length ? features : null, empty: features.length || capacity ? null : 'Nothing picked yet' },
+        { step: 'About', title: 'About The Venue', lines: about, clamp: true, empty: about.length ? null : 'Nothing written yet' },
     ];
 });
 
@@ -238,6 +261,9 @@ const progressParts = computed(() => PHASES.map((phase) => (phase.filter((name) 
 
 const busy = ref(false);
 const error = ref('');
+
+// Helper Boxes (helper-tip.vue): the Tips button opens this step's in a pop-up.
+provide('helperTips', reactive({ open: false, count: 0 }));
 // The server's reasons for a contact box, shown under that box.
 const fieldErrors = ref({});
 const gallery = ref(null);
@@ -301,7 +327,7 @@ const fieldsFor = {
     Socials: () => Object.fromEntries(CONTACT.map((key) => [key, form[key] || null])),
     Location: () => ({ ...Object.fromEntries(ADDRESS.map((key) => [key, form[key] || null])), directions: form.directions || null, room: form.room.trim() || null }),
     About: () => ({ description: form.description || null }),
-    Amenities: () => ({ amenities: form.amenities }),
+    Amenities: () => ({ amenities: form.amenities, capacity_min: form.capacity_min, capacity_max: form.capacity_max }),
 };
 
 // A refused save: a contact box's reason goes under that box, anything else at the top.

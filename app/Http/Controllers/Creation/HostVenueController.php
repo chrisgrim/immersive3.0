@@ -162,6 +162,7 @@ class HostVenueController extends Controller
                 'id', 'slug', 'name', 'room', 'description', 'directions', 'status',
                 'home', 'street', 'city', 'region', 'region_long', 'country', 'country_long', 'postal_code', 'latitude', 'longitude',
                 'website', 'email', 'phone', 'instagramHandle', 'facebookHandle', 'twitterHandle', 'tiktokHandle',
+                'threadsHandle', 'blueskyHandle', 'linkedinUrl', 'capacity_min', 'capacity_max',
             ]),
             'amenities' => $venue->amenities ?? [],
             // A new name waiting for EI's approval.

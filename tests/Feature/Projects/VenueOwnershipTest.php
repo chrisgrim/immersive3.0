@@ -232,7 +232,7 @@ test('what a venue has: known tiles only, one age at most, and they show on its 
     $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['amenities' => ['bar', 'made_up', 'age_18', 'age_21', 'wheelchair_accessible']])
         ->assertOk()->assertJsonPath('amenities', ['wheelchair_accessible', 'bar', 'age_18']);
 
-    $this->get($this->venue->publicPath())->assertSee("What's there", false)->assertSee('wheelchair_accessible');
+    $this->get($this->venue->publicPath())->assertSee('Venue Features', false)->assertSee('wheelchair_accessible');
 
     // The venue's own words, per group: trimmed, once each, a known label becomes its key, never in Age.
     $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['amenities' => [
@@ -254,7 +254,7 @@ test('what a venue has: known tiles only, one age at most, and they show on its 
     // None picked: nothing kept, and no section.
     $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['amenities' => []])->assertOk();
     expect($this->venue->fresh()->amenities)->toBeNull();
-    $this->get($this->venue->publicPath())->assertDontSee("What's there", false);
+    $this->get($this->venue->publicPath())->assertDontSee('Venue Features', false);
 });
 
 test('Add a venue: the steps open for someone who may add one, and carry on for its keeper', function () {
@@ -388,4 +388,51 @@ test('a venue its own person added and keeps (no team) shows the email they type
     $venue = App\Models\Venue::factory()->create(['status' => App\Models\Venue::APPROVED, 'email' => 'mine@venue.example', 'organizer_id' => null, 'user_id' => App\Models\User::factory()->create(['type' => 'u'])->id, 'claimed_at' => null]);
 
     $this->get($venue->publicPath())->assertOk()->assertSee('mine@venue.example');
+});
+
+test('Threads, Bluesky and LinkedIn: tidied as typed or pasted, and linked on the venue page', function () {
+    $member = venueTeamMember($this->keeper);
+    $this->venue->update(['status' => Venue::APPROVED]);
+
+    $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", [
+        'threadsHandle' => 'https://www.threads.net/@albert.hall',
+        'blueskyHandle' => '@albert.bsky.social',
+        'linkedinUrl' => 'linkedin.com/company/albert-theatre',
+    ])->assertOk()
+        ->assertJsonPath('threadsHandle', 'albert.hall')
+        ->assertJsonPath('blueskyHandle', 'albert.bsky.social')
+        ->assertJsonPath('linkedinUrl', 'https://linkedin.com/company/albert-theatre');
+
+    $this->get($this->venue->publicPath())
+        ->assertSee('https://www.threads.com/@albert.hall', false)
+        ->assertSee('https://bsky.app/profile/albert.bsky.social', false)
+        ->assertSee('https://linkedin.com/company/albert-theatre', false);
+
+    $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", [
+        'threadsHandle' => 'has space',
+        'blueskyHandle' => 'albert',
+        'linkedinUrl' => 'https://example.com/albert',
+    ])->assertJsonValidationErrors(['threadsHandle', 'blueskyHandle', 'linkedinUrl']);
+});
+
+test('capacity: 1 to 1000+, the top never under the bottom, and shown with the venue features', function () {
+    $member = venueTeamMember($this->keeper);
+    $this->venue->update(['status' => Venue::APPROVED]);
+    $save = fn (array $fields) => $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", $fields);
+
+    $save(['capacity_min' => 20, 'capacity_max' => 80])->assertOk()
+        ->assertJsonPath('capacity_min', 20)->assertJsonPath('capacity_max', 80);
+    $this->get($this->venue->publicPath())->assertSee('Venue Features', false)->assertSee('20 to 80 people');
+
+    $save(['capacity_min' => 300, 'capacity_max' => 1000])->assertOk();
+    $this->get($this->venue->publicPath())->assertSee('300 to 1,000+ people');
+
+    $save(['capacity_min' => 80, 'capacity_max' => 20])->assertJsonValidationErrors('capacity_max');
+    $save(['capacity_min' => 0, 'capacity_max' => 1001])->assertJsonValidationErrors(['capacity_min', 'capacity_max']);
+
+    // Only a top, and cleared again.
+    $save(['capacity_min' => null, 'capacity_max' => 40])->assertOk();
+    expect($this->venue->fresh()->capacityLine())->toBe('Up to 40 people');
+    $save(['capacity_min' => null, 'capacity_max' => null])->assertOk();
+    $this->get($this->venue->publicPath())->assertDontSee('data-venue-capacity-line', false);
 });
