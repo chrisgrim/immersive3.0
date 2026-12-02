@@ -4,29 +4,13 @@
          page — no explanation at all. It is unconditional now; only the
          suggestions below depend on there being suggestions. -->
     <div class="mt-8">
-        <h2 class="text-2.5xl text-black font-medium">
-            {{ ['Sorry, we couldn\'t find any events', context].filter(Boolean).join(' ') }}
-        </h2>
-
-        <!-- When the filter panel is narrowing the search, that is almost
-             always the reason for the empty result, so say the actionable
-             thing — and carry the user to the panel, since being told to
-             remove filters is no help if you then have to go find them.
-             Underlined at rest, unlike the results header's informational
-             line: this one is an instruction meant to be acted on. -->
-        <button
-            v-if="hasActiveFilters"
-            type="button"
-            @click="openFilters"
-            class="text-xl text-gray-700 mt-2 leading-tight underline underline-offset-4 decoration-gray-400 hover:text-black hover:decoration-current focus-visible:text-black focus-visible:outline-none">
-            Please remove filters to see more events
-        </button>
+        <NoResultsHeading />
 
         <!-- The suggestions show either way. They are fetched on location
-             alone, ignoring the filters, so under a "remove your filters"
-             message they need the clear gap and their own heading rather
+             alone, ignoring the filters and dates, so under the filter
+             lines they need the clear gap and their own heading rather
              than sitting directly beneath it as an apparent answer to it. -->
-        <div v-if="similarEvents.length" :class="hasActiveFilters ? 'mt-12' : 'mt-2'">
+        <div v-if="similarEvents.length" :class="hasAny ? 'mt-12' : 'mt-2'">
             <p class="text-xl text-gray-700 leading-tight mb-6">
                 {{ suggestionsIntro }}
             </p>
@@ -44,29 +28,24 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import EventList from '@/GlobalComponents/Grid/event-grid.vue'
-import { useSearchFilters } from '@/composables/useSearchFilters'
-import { useSearchContext } from '@/composables/useSearchContext'
+import NoResultsHeading from './no-results-heading.vue'
+import { useNoResultsFilters } from '@/composables/useNoResultsFilters'
 
-// Same notion of "a filter is on" the results header uses for its summary
-// line — category, genre or price, the three the filter panel owns.
-const { hasActiveFilters, openFilters } = useSearchFilters()
+// Anything that narrowed the search, dates included: the suggestions below
+// ignore all of it, so with any on they are "outside your filters".
+const { hasAny } = useNoResultsFilters()
 
-// The same phrase the results header uses, from the same source. These read
-// the city from different places before — the URL here, the store there — and
-// disagreed on how much of it to print.
-const { context } = useSearchContext()
-
-// "other nearby events" once the filter message is already above it; the
+// "other … outside your filters" once the filter lines are above it; the
 // plain version when this heading is the first thing after the apology.
 const suggestionsIntro = computed(() => {
   if (isRemote.value) {
-    return hasActiveFilters.value
-      ? 'Here are some other online events you might be interested in:'
+    return hasAny.value
+      ? 'Here are some other online events outside your filters you might be interested in:'
       : 'Here are some online events you might be interested in:'
   }
 
-  return hasActiveFilters.value
-    ? 'Here are some other events in nearby areas you might be interested in:'
+  return hasAny.value
+    ? 'Here are some other events outside your filters you might be interested in:'
     : 'Here are some events in nearby areas you might be interested in:'
 })
 
