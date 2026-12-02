@@ -80,8 +80,11 @@ class OrganizerRules
             && filled($organizer->{$field}) && $sent[$field] === $organizer->{$field}));
     }
 
-    /** A Facebook page name, or one of Facebook's own page links. */
-    public const FACEBOOK = '#^(?:[A-Za-z0-9.\-]{1,50}|profile\.php\?id=\d+|groups/[A-Za-z0-9.\-]+|people/[A-Za-z0-9.%\-]+/\d+|share/[A-Za-z0-9]+)$#';
+    /** A Facebook page name, or one of Facebook's own page links (p/Name-123 is a page with no name of its own). */
+    public const FACEBOOK = '#^(?:[A-Za-z0-9.\-]{1,50}|profile\.php\?id=\d+|groups/[A-Za-z0-9.\-]+|people/[A-Za-z0-9.%\-]+/\d+|p/[A-Za-z0-9.%\-]+|share/(?:[a-z]/)?[A-Za-z0-9]+)$#i';
+
+    /** A site's own words in its links, never someone's name: a link to a post, a login page, a search. */
+    private const NOT_NAMES = ['p', 'pages', 'pg', 'events', 'watch', 'share', 'groups', 'people', 'reel', 'reels', 'explore', 'stories', 'i', 'intent', 'home', 'search', 'hashtag', 'profile.php', 'login', 'tv'];
 
     /** The names checked against each site's rules (above). */
     public const CHECKED_NAMES = ['instagramHandle', 'twitterHandle', 'facebookHandle', 'threadsHandle', 'blueskyHandle', 'linkedinUrl'];
@@ -89,7 +92,7 @@ class OrganizerRules
     /** Where each name comes from, to read it out of a pasted profile link. */
     private const SITES = [
         'instagramHandle' => '(?:www\.)?instagram\.com',
-        'facebookHandle' => '(?:www\.|m\.|web\.)?(?:facebook|fb)\.com',
+        'facebookHandle' => '(?:[a-z-]+\.)?(?:facebook|fb)\.com',
         'twitterHandle' => '(?:www\.|mobile\.)?(?:twitter|x)\.com',
         'tiktokHandle' => '(?:www\.)?tiktok\.com',
         'threadsHandle' => '(?:www\.)?threads\.(?:com|net)',
@@ -112,13 +115,22 @@ class OrganizerRules
             if (! array_key_exists($field, $input) || ! is_string($input[$field])) {
                 continue;
             }
-            $value = preg_replace('#^(?:https?://)?(?:'.$host.')(?:/|$)#i', '', trim($input[$field]));
+            $raw = trim($input[$field]);
+            $value = preg_replace('#^(?:https?://)?(?:'.$host.')(?:/|$)#i', '', $raw, 1, $fromSite);
             $value = ltrim($value, '/@');
-            if ($field === 'facebookHandle' && preg_match('#^(profile\.php\?id=\d+|(?:groups|share)/[^/?\#\s]+|people/[^/?\#\s]+/\d+)#i', $value, $page)) {
+            if ($field === 'facebookHandle' && preg_match('#^(profile\.php\?id=\d+|groups/[^/?\#\s]+|share/(?:[a-z]/)?[^/?\#\s]+|people/[^/?\#\s]+/\d+|p/[^/?\#\s]+)#i', $value, $page)) {
                 $value = $page[1];
-            } elseif (preg_match('#^([^/?\#\s]+)[/?\#]#', $value, $name)) {
-                // A name with the rest of a link after it.
-                $value = $name[1];
+            } elseif (preg_match('#^([^/?\#\s]+)(?:/?$|/?[?\#]|/)#', $value, $name) && $value !== $name[1]) {
+                // A name with the rest of a link after it: kept when it is the
+                // site's own link (instagram.com/name/reels), or just "name/" or
+                // "name?hl=en". Another site's link (linktr.ee/name), or a link to
+                // a post, a login page or a search (instagram.com/p/C1x2), is left
+                // whole, so the rule refuses it and says why.
+                $justName = preg_match('#^[^/?\#\s]+/?(?:[?\#].*)?$#', $value);
+                $value = ($fromSite || $justName) && ! in_array(strtolower($name[1]), self::NOT_NAMES, true) ? $name[1] : $raw;
+            }
+            if (in_array(strtolower($value), self::NOT_NAMES, true)) {
+                $value = $raw;
             }
             $tidied[$field] = $value === '' ? null : $value;
         }
@@ -133,7 +145,7 @@ class OrganizerRules
      * names arrive %-encoded, so longer). https:// may be left off, and anything
      * after the name (?trk=..., /about/) is allowed in: linkedinCanonical() drops it.
      */
-    public const LINKEDIN = '#^(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/(company|in|school|showcase)/([A-Za-z0-9\-_.%]{2,300})(?:[/?\#]\S*)?$#i';
+    public const LINKEDIN = '#^(?:https?://)?(?:[a-z]{1,3}\.)?linkedin\.com/(company|in|school|showcase)/([A-Za-z0-9\-_.%]{2,220})(?:[/?\#]\S*)?$#i';
 
     /** @return array<int, string> */
     public static function linkedinRule(): array

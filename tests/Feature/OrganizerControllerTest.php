@@ -313,6 +313,37 @@ test('update cuts a pasted profile link down to the name, and keeps Facebook pag
     expect($organizer->fresh()->facebookHandle)->toBe('AREA15LasVegas');
 });
 
+test('a link to a post, a login page or another site is refused, not saved as a word from it', function () {
+    $owner = User::factory()->create(['type' => 'u']);
+    $organizer = Organizer::factory()->create(['user_id' => $owner->id, 'status' => 'd']);
+
+    foreach ([
+        ['instagramHandle', 'https://www.instagram.com/p/Cabc123/'],
+        ['instagramHandle', 'https://www.instagram.com/reel/Cabc123/'],
+        ['instagramHandle', 'linktr.ee/name'],
+        ['twitterHandle', 'https://x.com/i/flow/login'],
+        ['twitterHandle', 'https://twitter.com/intent/user?screen_name=foo'],
+        ['facebookHandle', 'https://www.facebook.com/pages/Some-Theatre/123456'],
+        ['facebookHandle', 'https://www.facebook.com/events/123456/'],
+        ['facebookHandle', 'fb.me/name'],
+    ] as [$field, $pasted]) {
+        $this->actingAs($owner)->postJson("/organizers/{$organizer->slug}", [$field => $pasted])
+            ->assertJsonValidationErrors($field);
+    }
+
+    // Facebook's own page links that work after facebook.com/ are kept.
+    foreach ([
+        'https://www.facebook.com/p/Some-Theatre-100064123456789/' => 'p/Some-Theatre-100064123456789',
+        'facebook.com/share/g/1AbCdEf/' => 'share/g/1AbCdEf',
+        'https://en-gb.facebook.com/SomeTheatre' => 'SomeTheatre',
+    ] as $pasted => $kept) {
+        $this->actingAs($owner)->postJson("/organizers/{$organizer->slug}", ['facebookHandle' => $pasted])->assertOk();
+        expect($organizer->fresh()->facebookHandle)->toBe($kept);
+    }
+    $this->actingAs($owner)->postJson("/organizers/{$organizer->slug}", ['instagramHandle' => 'https://www.instagram.com/downtownrep/reels/'])->assertOk();
+    expect($organizer->fresh()->instagramHandle)->toBe('downtownrep');
+});
+
 test('update refuses a name no site allows: spaces, too long for X, a company name typed in', function () {
     $owner = User::factory()->create(['type' => 'u']);
     $organizer = Organizer::factory()->create(['user_id' => $owner->id, 'status' => 'd']);
@@ -336,6 +367,13 @@ test('a name saved before the rules, sent back unchanged, does not stop the othe
         ->postJson("/organizers/{$organizer->slug}", ['instagramHandle' => 'cloudred; queerskins', 'twitterHandle' => 'cloudred'])
         ->assertOk();
     expect($organizer->fresh()->twitterHandle)->toBe('cloudred');
+
+    // One that tidying would change ("@a / @b") still counts as unchanged.
+    $organizer->update(['facebookHandle' => '@BrookeDiSpirito / @TheSparrows']);
+    $this->actingAs($owner)
+        ->postJson("/organizers/{$organizer->slug}", ['facebookHandle' => '@BrookeDiSpirito / @TheSparrows', 'twitterHandle' => 'sparrows'])
+        ->assertOk();
+    expect($organizer->fresh()->facebookHandle)->toBe('@BrookeDiSpirito / @TheSparrows');
 
     // Changed, it must be a real name.
     $this->actingAs($owner)

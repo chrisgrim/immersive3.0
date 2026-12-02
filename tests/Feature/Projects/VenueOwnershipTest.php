@@ -418,7 +418,7 @@ test('Threads, Bluesky and LinkedIn: tidied as typed or pasted, and linked on th
     $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['linkedinUrl' => 'www.linkedin.com/in/jane-doe-123'])
         ->assertOk()->assertJsonPath('linkedinUrl', 'https://www.linkedin.com/in/jane-doe-123');
     // Not a page: the home page, a post, a page name past LinkedIn's length, another site.
-    foreach (['linkedin.com', 'linkedin.com/feed/update/urn:li:activity:1', 'linkedin.com/company/'.str_repeat('a', 301), 'https://linkedin.com.evil.example/company/a', 'javascript:alert(1)//linkedin.com/company/x'] as $bad) {
+    foreach (['linkedin.com', 'linkedin.com/feed/update/urn:li:activity:1', 'linkedin.com/company/'.str_repeat('a', 221), 'https://linkedin.com.evil.example/company/a', 'javascript:alert(1)//linkedin.com/company/x'] as $bad) {
         $this->actingAs($member)->postJson("/venues/{$this->venue->slug}", ['linkedinUrl' => $bad])->assertJsonValidationErrors('linkedinUrl');
     }
 

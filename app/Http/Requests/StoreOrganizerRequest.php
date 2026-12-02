@@ -43,7 +43,10 @@ class StoreOrganizerRequest extends FormRequest
     /** A pasted profile link or "@name" becomes the name alone, before the rules. */
     protected function prepareForValidation(): void
     {
-        $this->merge(OrganizerRules::tidyLinks($this->all()));
+        // A name sent back exactly as saved is left as it is, so unchanged()
+        // still sees it as unchanged (tidying "@a / @b" would make it new).
+        $unchanged = OrganizerRules::unchanged($this->route('organizer'), $this->all());
+        $this->merge(array_diff_key(OrganizerRules::tidyLinks($this->all()), array_flip($unchanged)));
     }
 
     public function messages(): array
