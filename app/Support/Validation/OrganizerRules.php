@@ -84,7 +84,7 @@ class OrganizerRules
     public const FACEBOOK = '#^(?:[A-Za-z0-9.\-]{1,50}|profile\.php\?id=\d+|groups/[A-Za-z0-9.\-]+|people/[A-Za-z0-9.%\-]+/\d+|p/[A-Za-z0-9.%\-]+|share/(?:[a-z]/)?[A-Za-z0-9]+)$#i';
 
     /** A site's own words in its links, never someone's name: a link to a post, a login page, a search. */
-    private const NOT_NAMES = ['p', 'pages', 'pg', 'events', 'watch', 'share', 'groups', 'people', 'reel', 'reels', 'explore', 'stories', 'i', 'intent', 'home', 'search', 'hashtag', 'profile.php', 'login', 'tv'];
+    private const NOT_NAMES = ['p', 'pages', 'pg', 'events', 'watch', 'share', 'groups', 'people', 'reel', 'reels', 'explore', 'stories', 'i', 'intent', 'home', 'search', 'hashtag', 'profile.php', 'l.php', 'login', 'tv'];
 
     /** The names checked against each site's rules (above). */
     public const CHECKED_NAMES = ['instagramHandle', 'twitterHandle', 'facebookHandle', 'threadsHandle', 'blueskyHandle', 'linkedinUrl'];
