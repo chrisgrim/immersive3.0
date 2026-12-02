@@ -416,16 +416,18 @@ const rules = {
             url: customURL,
             $autoDirty: true
         },
+        // Long enough for a pasted profile link: the site cuts it to the name
+        // and says what is wrong with a name (OrganizerRules::contact).
         instagramHandle: { 
-            maxLength: maxLength(30),
+            maxLength: maxLength(2000),
             $autoDirty: true 
         },
         twitterHandle: { 
-            maxLength: maxLength(15),
+            maxLength: maxLength(2000),
             $autoDirty: true 
         },
         facebookHandle: { 
-            maxLength: maxLength(50),
+            maxLength: maxLength(2000),
             $autoDirty: true 
         },
         patreon: { 
@@ -433,7 +435,7 @@ const rules = {
             $autoDirty: true 
         },
         threadsHandle: {
-            maxLength: maxLength(30),
+            maxLength: maxLength(2000),
             $autoDirty: true
         },
         blueskyHandle: {

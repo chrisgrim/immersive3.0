@@ -32,6 +32,9 @@ class CreateOrganizer extends Tool
             return Response::error("You already have {$pending} organizers awaiting admin review (limit ".self::MAX_PENDING_ORGANIZERS.'). Wait for those to be reviewed before creating another.');
         }
 
+        // A pasted profile link or "@name" becomes the name alone, as on the website.
+        $request->merge(OrganizerRules::tidyLinks($request->all()));
+
         $validated = $request->validate(
             [
                 'name' => OrganizerRules::name(),

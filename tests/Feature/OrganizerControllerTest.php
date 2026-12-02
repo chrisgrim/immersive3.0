@@ -288,6 +288,61 @@ test('update refuses a Bluesky handle or LinkedIn link it cannot read', function
         ->assertJsonValidationErrors(['blueskyHandle', 'linkedinUrl']);
 });
 
+test('update cuts a pasted profile link down to the name, and keeps Facebook page links that work', function () {
+    $owner = User::factory()->create(['type' => 'u']);
+    $organizer = Organizer::factory()->create(['user_id' => $owner->id, 'status' => 'd']);
+
+    $this->actingAs($owner)
+        ->postJson("/organizers/{$organizer->slug}", [
+            'instagramHandle' => 'https://www.instagram.com/downtownrep/?hl=en',
+            'twitterHandle' => 'x.com/fever_US?lang=en',
+            'facebookHandle' => 'https://www.facebook.com/groups/4071691439820233/',
+            'threadsHandle' => 'https://www.threads.net/@albert.hall',
+        ])
+        ->assertOk();
+
+    $organizer->refresh();
+    expect($organizer->instagramHandle)->toBe('downtownrep')
+        ->and($organizer->twitterHandle)->toBe('fever_US')
+        ->and($organizer->facebookHandle)->toBe('groups/4071691439820233')
+        ->and($organizer->threadsHandle)->toBe('albert.hall');
+
+    $this->actingAs($owner)->postJson("/organizers/{$organizer->slug}", ['facebookHandle' => 'facebook.com/profile.php?id=100064315500191'])->assertOk();
+    expect($organizer->fresh()->facebookHandle)->toBe('profile.php?id=100064315500191');
+    $this->actingAs($owner)->postJson("/organizers/{$organizer->slug}", ['facebookHandle' => 'AREA15LasVegas/'])->assertOk();
+    expect($organizer->fresh()->facebookHandle)->toBe('AREA15LasVegas');
+});
+
+test('update refuses a name no site allows: spaces, too long for X, a company name typed in', function () {
+    $owner = User::factory()->create(['type' => 'u']);
+    $organizer = Organizer::factory()->create(['user_id' => $owner->id, 'status' => 'd']);
+
+    $this->actingAs($owner)
+        ->postJson("/organizers/{$organizer->slug}", [
+            'instagramHandle' => 'We Players',
+            'twitterHandle' => 'walkthenightwithme',
+            'facebookHandle' => 'The Snollygoster Circus',
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['instagramHandle', 'twitterHandle', 'facebookHandle']);
+});
+
+test('a name saved before the rules, sent back unchanged, does not stop the other boxes saving', function () {
+    $owner = User::factory()->create(['type' => 'u']);
+    $organizer = Organizer::factory()->create(['user_id' => $owner->id, 'status' => 'd', 'instagramHandle' => 'cloudred; queerskins']);
+
+    // The settings page sends every box back.
+    $this->actingAs($owner)
+        ->postJson("/organizers/{$organizer->slug}", ['instagramHandle' => 'cloudred; queerskins', 'twitterHandle' => 'cloudred'])
+        ->assertOk();
+    expect($organizer->fresh()->twitterHandle)->toBe('cloudred');
+
+    // Changed, it must be a real name.
+    $this->actingAs($owner)
+        ->postJson("/organizers/{$organizer->slug}", ['instagramHandle' => 'cloudred; other'])
+        ->assertJsonValidationErrors('instagramHandle');
+});
+
 test('update on a draft organizer changes the name directly', function () {
     $owner = User::factory()->create(['type' => 'u']);
     $organizer = Organizer::factory()->create([

@@ -21,6 +21,9 @@ class UpdateOrganizer extends Tool
     {
         $user = $request->user();
 
+        // A pasted profile link or "@name" becomes the name alone, as on the website.
+        $request->merge(OrganizerRules::tidyLinks($request->all()));
+
         $validated = $request->validate([
             // Not `exists:` — that validated (and so disclosed) slug existence
             // before the authorization check below had its say.

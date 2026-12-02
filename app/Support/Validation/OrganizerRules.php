@@ -32,20 +32,98 @@ class OrganizerRules
     /**
      * Social media and contact rules — safe to validate whenever present.
      */
-    public static function contact(): array
+    /** @param  array<int, string>  $unchanged  fields sent back exactly as saved (see unchanged()) */
+    public static function contact(array $unchanged = []): array
     {
-        return [
+        $rules = [
             'email' => 'nullable|email',
             'website' => ['nullable', 'url', 'regex:/^https:\/\//'],
-            'instagramHandle' => 'nullable|string|max:30',
-            'twitterHandle' => 'nullable|string|max:15',
-            'facebookHandle' => 'nullable|string|max:50',
+            // Each site's own rules for a name (run tidyLinks() first, so a pasted
+            // profile link or "@name" arrives as the name alone):
+            // Instagram and Threads (an Instagram name) 30 letters, numbers, . and _;
+            // X 15 letters, numbers and _; Facebook a page name of letters, numbers,
+            // . and -, or one of its own page links (profile.php?id=, groups/,
+            // people/, share/), which work after facebook.com/ as they are.
+            'instagramHandle' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9._]+$/'],
+            'twitterHandle' => ['nullable', 'string', 'max:15', 'regex:/^[A-Za-z0-9_]+$/'],
+            'facebookHandle' => ['nullable', 'string', 'max:100', 'regex:'.self::FACEBOOK],
             'patreon' => 'nullable|string|max:30',
-            'threadsHandle' => ['nullable', 'string', 'max:31', 'regex:/^@?[A-Za-z0-9._]+$/'],
+            'threadsHandle' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9._]+$/'],
             // A Bluesky handle is a domain name: name.bsky.social or the organization's own.
-            'blueskyHandle' => ['nullable', 'string', 'max:253', 'regex:/^@?([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/'],
+            'blueskyHandle' => ['nullable', 'string', 'max:253', 'regex:/^([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/'],
             'linkedinUrl' => self::linkedinRule(),
         ];
+
+        // Saved before these rules, some names are not real ones ("We Players").
+        // Sent back unchanged (the settings page sends every box), such a name is
+        // let through, so the organization can still save its other boxes.
+        foreach (array_intersect($unchanged, self::CHECKED_NAMES) as $field) {
+            $rules[$field] = ['nullable', 'string', 'max:255'];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * The checked names sent back exactly as the organization has them saved.
+     *
+     * @param  array<string, mixed>  $sent
+     * @return array<int, string>
+     */
+    public static function unchanged(?\App\Models\Organizer $organizer, array $sent): array
+    {
+        if (! $organizer) {
+            return [];
+        }
+
+        return array_values(array_filter(self::CHECKED_NAMES, fn ($field) => array_key_exists($field, $sent)
+            && filled($organizer->{$field}) && $sent[$field] === $organizer->{$field}));
+    }
+
+    /** A Facebook page name, or one of Facebook's own page links. */
+    public const FACEBOOK = '#^(?:[A-Za-z0-9.\-]{1,50}|profile\.php\?id=\d+|groups/[A-Za-z0-9.\-]+|people/[A-Za-z0-9.%\-]+/\d+|share/[A-Za-z0-9]+)$#';
+
+    /** The names checked against each site's rules (above). */
+    public const CHECKED_NAMES = ['instagramHandle', 'twitterHandle', 'facebookHandle', 'threadsHandle', 'blueskyHandle', 'linkedinUrl'];
+
+    /** Where each name comes from, to read it out of a pasted profile link. */
+    private const SITES = [
+        'instagramHandle' => '(?:www\.)?instagram\.com',
+        'facebookHandle' => '(?:www\.|m\.|web\.)?(?:facebook|fb)\.com',
+        'twitterHandle' => '(?:www\.|mobile\.)?(?:twitter|x)\.com',
+        'tiktokHandle' => '(?:www\.)?tiktok\.com',
+        'threadsHandle' => '(?:www\.)?threads\.(?:com|net)',
+        'blueskyHandle' => '(?:www\.)?bsky\.app/profile',
+    ];
+
+    /**
+     * Before the rules: a pasted profile link, "@name" or "name/" becomes the
+     * name alone (instagram.com/name/?hl=en is name). A Facebook link that is
+     * not a page name (profile.php?id=, groups/, people/, share/) keeps its
+     * path, which works after facebook.com/. Only the fields given are touched.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed> the tidied fields only
+     */
+    public static function tidyLinks(array $input): array
+    {
+        $tidied = [];
+        foreach (self::SITES as $field => $host) {
+            if (! array_key_exists($field, $input) || ! is_string($input[$field])) {
+                continue;
+            }
+            $value = preg_replace('#^(?:https?://)?(?:'.$host.')(?:/|$)#i', '', trim($input[$field]));
+            $value = ltrim($value, '/@');
+            if ($field === 'facebookHandle' && preg_match('#^(profile\.php\?id=\d+|(?:groups|share)/[^/?\#\s]+|people/[^/?\#\s]+/\d+)#i', $value, $page)) {
+                $value = $page[1];
+            } elseif (preg_match('#^([^/?\#\s]+)[/?\#]#', $value, $name)) {
+                // A name with the rest of a link after it.
+                $value = $name[1];
+            }
+            $tidied[$field] = $value === '' ? null : $value;
+        }
+
+        return $tidied;
     }
 
     /**
@@ -129,9 +207,12 @@ class OrganizerRules
             'email.email' => 'The email must be a valid email address.',
             'website.url' => 'The website must be a valid URL.',
             'website.regex' => 'The website must start with https://',
-            'instagramHandle.max' => 'The Instagram handle may not be greater than 30 characters.',
-            'twitterHandle.max' => 'The Twitter handle may not be greater than 15 characters.',
-            'facebookHandle.max' => 'The Facebook handle may not be greater than 50 characters.',
+            'instagramHandle.max' => 'An Instagram name is 30 characters at most.',
+            'instagramHandle.regex' => 'An Instagram name has only letters, numbers, periods and underscores (no spaces).',
+            'twitterHandle.max' => 'An X name is 15 characters at most.',
+            'twitterHandle.regex' => 'An X name has only letters, numbers and underscores (no spaces).',
+            'facebookHandle.max' => 'That Facebook name is too long.',
+            'facebookHandle.regex' => 'Paste the link to the Facebook page, or its name after facebook.com/ (no spaces).',
             'patreon.max' => 'The Patreon handle may not be greater than 30 characters.',
             'threadsHandle.max' => 'The Threads handle may not be greater than 30 characters.',
             'threadsHandle.regex' => 'A Threads handle has only letters, numbers, periods and underscores.',

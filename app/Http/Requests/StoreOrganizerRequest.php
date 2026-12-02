@@ -33,10 +33,17 @@ class StoreOrganizerRequest extends FormRequest
             $rules['image'] = 'required|file|mimes:jpeg,png,jpg,webp,avif|max:8192';
         }
 
-        // Social media and contact rules - always validate if present
-        $rules += OrganizerRules::contact();
+        // Social media and contact rules - always validate if present. A name
+        // saved before the rules and sent back unchanged is let through.
+        $rules += OrganizerRules::contact(OrganizerRules::unchanged($this->route('organizer'), $this->all()));
 
         return $rules;
+    }
+
+    /** A pasted profile link or "@name" becomes the name alone, before the rules. */
+    protected function prepareForValidation(): void
+    {
+        $this->merge(OrganizerRules::tidyLinks($this->all()));
     }
 
     public function messages(): array
