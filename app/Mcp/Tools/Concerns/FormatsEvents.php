@@ -98,6 +98,16 @@ trait FormatsEvents
             : null;
     }
 
+    /**
+     * The site's editor for this event. Moderators open it for any event,
+     * without joining the organizer, so when a tool can't do something
+     * (an image a site won't let us download) the user can finish it there.
+     */
+    protected function editUrl(Event $event): string
+    {
+        return url('/hosting/event/'.$event->slug.'/edit');
+    }
+
     protected function eventSummary(Event $event): array
     {
         return [
@@ -105,6 +115,7 @@ trait FormatsEvents
             'name' => $event->name,
             'slug' => $event->slug,
             'public_url' => $event->publicPath(),
+            'edit_url' => $this->editUrl($event),
             'project' => $event->project?->only(['id', 'name', 'slug']),
             'status' => $event->status,
             'status_label' => $this->statusLabel($event->status),

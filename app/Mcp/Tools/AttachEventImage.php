@@ -17,7 +17,7 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tool;
 
-#[Description('Attach an image to an event you can manage — for moderators and admins that is any event on the platform — by downloading it from a public URL (jpeg/png/webp/avif, max 5 MB, max 5 images per event; Eventbrite resized addresses are fetched as their original. Some sites, such as Wix and Posh, refuse downloads from servers: then ask the user to upload the image themselves). Rank 0 is the primary portrait image (cropped 900x1200); ranks 1-4 are gallery landscape images (cropped 1200x800). An existing image at the same rank is replaced. Returns a preview of the cropped result so the user can check the framing.')]
+#[Description('Attach an image to an event you can manage — for moderators and admins that is any event on the platform — by downloading it from a public URL (jpeg/png/webp/avif, max 5 MB, max 5 images per event; Eventbrite resized addresses are fetched as their original. Some sites, such as Wix and Posh, refuse downloads from servers: then give the user the edit_url the error returns, where they can open the event and upload the image themselves). Rank 0 is the primary portrait image (cropped 900x1200); ranks 1-4 are gallery landscape images (cropped 1200x800). An existing image at the same rank is replaced. Returns a preview of the cropped result so the user can check the framing.')]
 class AttachEventImage extends Tool
 {
     use FormatsEvents;
@@ -64,7 +64,8 @@ class AttachEventImage extends Tool
         try {
             $image = app(RemoteImageIngest::class)->fetch($validated['image_url'], 5 * 1024 * 1024);
         } catch (ImageIngestException $e) {
-            return Response::error('Image download failed: '.$e->getMessage());
+            return Response::error('Image download failed: '.$e->getMessage()
+                .' Give the user this link to open the event in the site\'s editor and upload the image themselves: '.$this->editUrl($event));
         }
 
         try {

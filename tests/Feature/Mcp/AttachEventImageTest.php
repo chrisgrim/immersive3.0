@@ -291,3 +291,21 @@ test('a preview that cannot be read back is dropped, not turned into an error', 
 
     expect($preview)->toBeNull();
 });
+
+test('attach-event-image hands back the edit link when a site refuses the download', function () {
+    $user = imageToolUser();
+    $event = imageToolEvent($user);
+
+    skipUrlValidation();
+    Http::fake(['images.example.com/*' => Http::response('', 403)]);
+
+    $response = EiServer::actingAs($user)->tool(AttachEventImage::class, [
+        'event_slug' => $event->slug,
+        'image_url' => 'https://images.example.com/pixel.png',
+        'rank' => 0,
+    ]);
+
+    $response->assertHasErrors()
+        ->assertSee('Image download failed')
+        ->assertSee(url('/hosting/event/'.$event->slug.'/edit'));
+});
