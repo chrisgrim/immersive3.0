@@ -4,11 +4,11 @@
          page — no explanation at all. It is unconditional now; only the
          suggestions below depend on there being suggestions. -->
     <div class="mt-8">
-        <NoResultsHeading />
+        <NoResultsHeading map />
 
         <!-- The suggestions show either way. They are fetched on location
-             alone, ignoring the filters and dates, so under the filter
-             lines they need the clear gap and their own heading rather
+             alone, ignoring the filters and dates, so under "No exact
+             matches" they need the clear gap and their own heading rather
              than sitting directly beneath it as an apparent answer to it. -->
         <div v-if="similarEvents.length" :class="hasAny ? 'mt-12' : 'mt-2'">
             <p class="text-xl text-gray-700 leading-tight mb-6">
@@ -35,7 +35,7 @@ import { useNoResultsFilters } from '@/composables/useNoResultsFilters'
 // ignore all of it, so with any on they are "outside your filters".
 const { hasAny } = useNoResultsFilters()
 
-// "other … outside your filters" once the filter lines are above it; the
+// "other … outside your filters" once "No exact matches" is above it; the
 // plain version when this heading is the first thing after the apology.
 const suggestionsIntro = computed(() => {
   if (isRemote.value) {

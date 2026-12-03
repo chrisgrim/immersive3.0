@@ -103,15 +103,12 @@ describe('all.vue — Show more', () => {
 });
 
 describe('all.vue — empty state', () => {
-    const askedForNames = () => [...axios.get.mock.calls, ...(window.axios?.get?.mock?.calls || [])]
-        .some(([url]) => String(url).includes('/active/cached'));
-
-    it('never fetches the category and genre lists while there are results', async () => {
+    it('leaves the search area out of the advice, since this page has no map', async () => {
         SearchStore.state.filters.categories = [7];
-        mountAll(page([1, 2]));
+        const wrapper = mountAll(page([], { total: 0, has_more: false }));
         await flushPromises();
 
-        expect(askedForNames()).toBe(false);
+        expect(wrapper.text()).toContain('Try changing or removing some of your search filters.');
     });
 
     it('says nothing about "your filters" when search itself is down', async () => {
@@ -123,6 +120,6 @@ describe('all.vue — empty state', () => {
 
         expect(wrapper.text()).toContain('Search is temporarily unavailable');
         expect(wrapper.text()).not.toContain('outside your filters');
-        expect(wrapper.text()).not.toContain('Clear all filters');
+        expect(wrapper.text()).not.toContain('No exact matches');
     });
 });

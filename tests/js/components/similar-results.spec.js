@@ -45,15 +45,8 @@ function nearby(count) {
     }));
 }
 
-const CATEGORIES = [{ id: 5, name: 'Experiential Museum' }, { id: 1, name: 'Immersive Theatre' }];
-const GENRES = [{ id: 1, name: 'Horror' }];
-
 async function mountEmptyState({ suggestions = 1, isRemote = false } = {}) {
-    window.axios.get.mockImplementation(async (url) => {
-        if (url.startsWith('/api/categories/')) return { data: CATEGORIES };
-        if (url.startsWith('/api/genres/')) return { data: GENRES };
-        return { data: { events: nearby(suggestions), isRemote } };
-    });
+    window.axios.get.mockResolvedValue({ data: { events: nearby(suggestions), isRemote } });
 
     const wrapper = mount(SimilarResults, {
         props: { columns: 4 },
@@ -88,39 +81,27 @@ describe('similar-results.vue', () => {
     });
 
     // Kathryn's report: "we didn't find any events in Finland" sat over a row
-    // of Finland events, and nothing said a category had excluded them.
+    // of Finland events, with nothing saying a filter had excluded them.
     describe('when filters or dates narrowed the search', () => {
-        it('says the filters are the reason and lists them by name', async () => {
+        it('says there are no exact matches and how to get some', async () => {
             setLocation({ city: 'Finland' });
             setFilters({ categories: [5] });
             const text = (await mountEmptyState({ suggestions: 3 })).text();
 
-            expect(text).toContain("We didn't find any events in Finland matching your filters:");
-            expect(text).toContain('Category: Experiential Museum');
-            expect(text).toContain('Clear all filters?');
+            expect(text).toContain('No exact matches');
+            expect(text).toContain('Try changing or removing some of your search filters or adjusting your search area.');
             expect(text).not.toContain("Sorry, we couldn't find");
         });
 
-        it('lists several categories and the dates, one line each', async () => {
-            setLocation({ city: 'Finland' });
-            setFilters({ categories: [5, 1] });
-            SearchStore.state.dates = { start: '2026-12-02', end: '2026-12-04' };
-            const text = (await mountEmptyState()).text();
-
-            expect(text).toContain('Categories: Experiential Museum, Immersive Theatre');
-            expect(text).toContain('Dates: December 2–4, 2026');
-        });
-
         it('counts dates alone as narrowing the search', async () => {
-            SearchStore.state.dates = { start: '2026-12-30', end: '2027-01-02' };
+            SearchStore.state.dates = { start: '2026-12-30 00:00:00', end: '2027-01-02 00:00:00' };
             const text = (await mountEmptyState({ suggestions: 2 })).text();
 
-            expect(text).toContain('matching your filters:');
-            expect(text).toContain('Dates: December 30, 2026 – January 2, 2027');
+            expect(text).toContain('No exact matches');
             expect(text).toContain('Here are some other events outside your filters you might be interested in:');
         });
 
-        it('clears filters and dates but keeps the place', async () => {
+        it('"removing" clears the filters and dates but keeps the place', async () => {
             window.history.replaceState({}, '', '/index/search?city=Finland&lat=61&lng=25&category=5&tag=1&price0=10&start=2026-12-02&end=2026-12-04&page=2');
             setFilters({ categories: [5] });
             const assign = vi.fn();
@@ -128,28 +109,18 @@ describe('similar-results.vue', () => {
             Object.defineProperty(window, 'location', { configurable: true, value: { ...original, search: original.search, pathname: original.pathname, assign } });
 
             const wrapper = await mountEmptyState();
-            await wrapper.get('button').trigger('click');
+            const link = wrapper.get('button');
+            expect(link.text()).toBe('removing');
+            await link.trigger('click');
 
             Object.defineProperty(window, 'location', { configurable: true, value: original });
             expect(assign).toHaveBeenCalledWith('/index/search?city=Finland&lat=61&lng=25&page=1');
-        });
-
-        it('names a category the active list leaves out, from what the page was given', async () => {
-            // A saved search or old link to a category with no running events:
-            // the active list the page could fetch doesn't have it.
-            window.Laravel = { ...(window.Laravel || {}), page: { filterNames: { categories: { 99: 'Closed Category' }, tags: {} } } };
-            setFilters({ categories: [99] });
-            const text = (await mountEmptyState()).text();
-            window.Laravel.page = {};
-
-            expect(text).toContain('Category: Closed Category');
         });
 
         it('still fills the column with suggestions rather than leaving it blank', async () => {
             setFilters({ tags: [1] });
             const wrapper = await mountEmptyState({ suggestions: 3 });
 
-            expect(wrapper.text()).toContain('Genre: Horror');
             expect(wrapper.find('.event-list').exists()).toBe(true);
         });
 
@@ -163,10 +134,10 @@ describe('similar-results.vue', () => {
 
         it('counts a real price range but not the default full-range slider', async () => {
             setFilters({ price: [0, 200], maxPrice: 200 });
-            expect((await mountEmptyState()).text()).not.toContain('matching your filters');
+            expect((await mountEmptyState()).text()).not.toContain('No exact matches');
 
             setFilters({ price: [20, 80], maxPrice: 200 });
-            expect((await mountEmptyState()).text()).toContain('Price: $20 – $80');
+            expect((await mountEmptyState()).text()).toContain('No exact matches');
         });
     });
 

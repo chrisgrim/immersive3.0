@@ -39,12 +39,5 @@
          They used to inline it as an attribute each, doubling the page. --}}
     <script>
         window.Laravel.page = { searchedEvents: {!! Js::from($searchedEvents) !!} };
-        {{-- The names of the categories and genres in this search's address, for the
-             empty state's filter lines (useNoResultsFilters.js). The server has them
-             already, closed categories included, which the active lists leave out. --}}
-        window.Laravel.page.filterNames = {!! Js::from([
-            'categories' => collect($searchedCategories ?? [])->mapWithKeys(fn ($c) => [$c->id => $c->name]),
-            'tags' => collect($searchedTags ?? [])->mapWithKeys(fn ($t) => [$t->id => $t->name]),
-        ]) !!};
     </script>
 @endpush

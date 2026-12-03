@@ -30,7 +30,7 @@
         <div v-else class="py-8">
             <NoResultsHeading :message="events.search_unavailable ? 'Search is temporarily unavailable. Please try again in a minute.' : null" />
 
-            <!-- Fetched unfiltered, so under the filter lines
+            <!-- Fetched unfiltered, so under "No exact matches"
                  they need the gap and the "other" wording rather than reading
                  as an answer to it. -->
             <div v-if="fallbackEvents.length" :class="filtered ? 'mt-12' : 'mt-2'">
@@ -73,7 +73,7 @@ import ResultsHeader from './Components/results-header.vue'
 // dates included, narrowed this search, so the suggestions can say they're
 // outside it.
 const { hasAny } = useNoResultsFilters()
-// The filter lines aren't shown under "search is unavailable", so neither is
+// "No exact matches" isn't shown under "search is unavailable", so neither is
 // "outside your filters".
 const filtered = computed(() => hasAny.value && !events.value?.search_unavailable)
 
