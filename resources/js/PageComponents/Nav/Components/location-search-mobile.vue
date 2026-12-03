@@ -38,7 +38,7 @@
                         ref="loc"
                         class="relative text-4xl p-8 w-full font-bold z-40 bg-transparent focus:border-none focus:outline-none placeholder-slate-400 touch-manipulation"
                         v-model="searchInput"
-                        placeholder="Search by city, state, or country"
+                        placeholder="City, state, or country"
                         @input="updateLocations"
                         @focus="dropdown = true; hasTypedSinceFocus = false"
                         @click="clearSearchInput"

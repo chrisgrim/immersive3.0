@@ -47,7 +47,13 @@ function mountAll(searchedEvents = page([1, 2])) {
 
 const searchCall = () => axios.get.mock.calls.find(([url]) => url.includes('/api/index/search'));
 
+const realLocation = window.location;
+// history.replaceState is mocked below, so a test that needs an address sets one.
+const searchedAt = (search) => Object.defineProperty(window, 'location', { configurable: true, writable: true, value: { pathname: '/index/search', search, assign: vi.fn() } });
+
 beforeEach(() => {
+    // One test swaps in a stub address; every test starts from a real one.
+    Object.defineProperty(window, 'location', { configurable: true, writable: true, value: realLocation });
     SearchStore.state.events = { data: [], total: 0, current_page: 1, per_page: 20, from: null, to: null, last_page: 1, has_more: false };
     SearchStore.state.filters = { categories: [], tags: [], price: [0, null], maxPrice: null, searchingByPrice: false, atHome: true, remoteLocation: null };
     SearchStore.state.location = { city: null, lat: null, lng: null, live: false };
@@ -104,7 +110,7 @@ describe('all.vue — Show more', () => {
 
 describe('all.vue — empty state', () => {
     it('leaves the search area out of the advice, since this page has no map', async () => {
-        SearchStore.state.filters.categories = [7];
+        searchedAt('?searchType=atHome&category=7');
         const wrapper = mountAll(page([], { total: 0, has_more: false }));
         await flushPromises();
 
@@ -112,8 +118,7 @@ describe('all.vue — empty state', () => {
     });
 
     it('says how many filters are on, counting each category and genre', async () => {
-        SearchStore.state.filters.categories = [7, 8];
-        SearchStore.state.filters.tags = [3];
+        searchedAt('?searchType=atHome&category=7,8&tag=3');
         const wrapper = mountAll(page([], { total: 0, has_more: false }));
         await flushPromises();
 
@@ -121,7 +126,7 @@ describe('all.vue — empty state', () => {
     });
 
     it('says "1 filter", not "1 filters"', async () => {
-        SearchStore.state.filters.categories = [7];
+        searchedAt('?searchType=atHome&category=7');
         const wrapper = mountAll(page([], { total: 0, has_more: false }));
         await flushPromises();
 

@@ -85,7 +85,7 @@ describe('similar-results.vue', () => {
     describe('when filters or dates narrowed the search', () => {
         it('says there are no exact matches and how to get some', async () => {
             setLocation({ city: 'Finland' });
-            setFilters({ categories: [5] });
+            window.history.replaceState({}, '', '/index/search?city=Finland&lat=61&lng=25&category=5');
             const text = (await mountEmptyState({ suggestions: 3 })).text();
 
             expect(text).toContain('No exact matches');
@@ -124,26 +124,36 @@ describe('similar-results.vue', () => {
         });
 
         it('still fills the column with suggestions rather than leaving it blank', async () => {
-            setFilters({ tags: [1] });
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&tag=1');
             const wrapper = await mountEmptyState({ suggestions: 3 });
 
             expect(wrapper.find('.event-list').exists()).toBe(true);
         });
 
         it('marks the suggestions as outside the filters, below a clear gap', async () => {
-            setFilters({ tags: [1] });
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&tag=1');
             const wrapper = await mountEmptyState({ suggestions: 3 });
 
             expect(wrapper.text()).toContain('Other events you might like:');
             expect(wrapper.html()).toContain('mt-32');
         });
 
+        // The slider left at its full range puts no price in the address.
         it('counts a real price range but not the default full-range slider', async () => {
-            setFilters({ price: [0, 200], maxPrice: 200 });
             expect((await mountEmptyState()).text()).not.toContain('No exact matches');
 
-            setFilters({ price: [20, 80], maxPrice: 200 });
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&price0=20&price1=80');
             expect((await mountEmptyState()).text()).toContain('No exact matches');
+        });
+
+        // Astra and Fable: the number has to match what "removing" clears.
+        it('counts what the address searched: each id once, array forms, a price ceiling alone, and only whole date ranges', async () => {
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&category=7,7&category%5B%5D=8&tag%5B0%5D=3&price1=50&start=2026-12-02&end=2026-12-04');
+            setFilters({ categories: [], tags: [], price: [0, 50], maxPrice: 0 });
+            expect((await mountEmptyState()).text()).toContain('You have 5 filters applied.');
+
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&category=7&start=2026-12-02');
+            expect((await mountEmptyState()).text()).toContain('You have 1 filter applied.');
         });
     });
 

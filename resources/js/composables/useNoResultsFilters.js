@@ -1,6 +1,5 @@
 import { computed } from 'vue';
 import SearchStore from '@/Stores/SearchStore.vue';
-import { useSearchFilters } from '@/composables/useSearchFilters';
 
 /**
  * Whether anything narrowed an empty search, and a way to undo all of it.
@@ -11,26 +10,39 @@ import { useSearchFilters } from '@/composables/useSearchFilters';
  * empty?", and a date range answers it as often as a category does.
  */
 export function useNoResultsFilters() {
-    const { hasActiveFilters, hasPriceFilter } = useSearchFilters();
-
-    // Dates from the search that produced these results (its address), not the
-    // store: mobile's search overlay clears the store's dates as a draft, before
-    // anything is searched. Reading the results ties this to each new search,
-    // whose address is written before its results land.
-    const searchedDates = computed(() => {
+    // Everything is read from the search that produced these results (its
+    // address), the same place clearAll removes things from, so the number and
+    // the "removing" link always agree. Not the store: mobile's search overlay
+    // clears the store's dates as a draft before anything is searched, the
+    // store's price test depends on the result's own price ceiling (0 when
+    // nothing matched), and a cold load doesn't fill it from the array forms.
+    // Reading the results ties this to each new search, whose address is
+    // written before its results land.
+    const searched = computed(() => {
         void SearchStore.state.events;
-        return new URLSearchParams(window.location.search).has('start');
+        return new URLSearchParams(window.location.search);
     });
-
-    const hasAny = computed(() => hasActiveFilters.value || searchedDates.value);
 
     // How many things are narrowing it, the way someone would count what they
     // picked: each category, each genre, a price range, a date range.
     const count = computed(() => {
-        const f = SearchStore.state.filters;
-        return (f.categories?.length || 0) + (f.tags?.length || 0)
-            + (hasPriceFilter.value ? 1 : 0) + (searchedDates.value ? 1 : 0);
+        const params = searched.value;
+        // Each picked id once, from category=1,2 or category[]=1&category[]=2.
+        const picked = (name) => new Set(
+            [...params.keys()]
+                .filter((k) => k.replace(/\[.*$/, '') === name)
+                .flatMap((k) => params.getAll(k))
+                .flatMap((v) => v.split(','))
+                .map((v) => v.trim())
+                .filter(Boolean)
+        ).size;
+        const priced = Number(params.get('price0')) > 0 || params.has('price1');
+        // The server only narrows by dates when it has both ends.
+        const dated = Boolean(params.get('start')) && Boolean(params.get('end'));
+        return picked('category') + picked('tag') + (priced ? 1 : 0) + (dated ? 1 : 0);
     });
+
+    const hasAny = computed(() => count.value > 0);
 
     // Back to the same place with nothing narrowing it. A fresh load rather than
     // reaching into the search bar's state: desktop and mobile each keep their
