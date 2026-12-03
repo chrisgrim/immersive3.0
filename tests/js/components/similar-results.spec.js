@@ -94,7 +94,7 @@ describe('similar-results.vue', () => {
         });
 
         it('counts dates alone as narrowing the search', async () => {
-            SearchStore.state.dates = { start: '2026-12-30 00:00:00', end: '2027-01-02 00:00:00' };
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&start=2026-12-30&end=2027-01-02');
             const text = (await mountEmptyState({ suggestions: 2 })).text();
 
             expect(text).toContain('No exact matches');
@@ -102,7 +102,7 @@ describe('similar-results.vue', () => {
         });
 
         it('"removing" clears the filters and dates but keeps the place', async () => {
-            window.history.replaceState({}, '', '/index/search?city=Finland&lat=61&lng=25&category=5&tag=1&price0=10&start=2026-12-02&end=2026-12-04&page=2');
+            window.history.replaceState({}, '', '/index/search?city=Finland&lat=61&lng=25&category=5&category%5B%5D=6&tag%5B0%5D=1&price0=10&start=2026-12-02&end=2026-12-04&page=2');
             setFilters({ categories: [5] });
             const assign = vi.fn();
             const original = window.location;
@@ -115,6 +115,12 @@ describe('similar-results.vue', () => {
 
             Object.defineProperty(window, 'location', { configurable: true, value: original });
             expect(assign).toHaveBeenCalledWith('/index/search?city=Finland&lat=61&lng=25&page=1');
+        });
+
+        it("keeps saying so while mobile's overlay clears its draft dates", async () => {
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&start=2026-12-30&end=2027-01-02');
+            SearchStore.state.dates = { start: null, end: null };
+            expect((await mountEmptyState()).text()).toContain('No exact matches');
         });
 
         it('still fills the column with suggestions rather than leaving it blank', async () => {
