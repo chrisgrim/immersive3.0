@@ -33,9 +33,9 @@
             <!-- Fetched unfiltered, so under "No exact matches"
                  they need the gap and the "other" wording rather than reading
                  as an answer to it. -->
-            <div v-if="fallbackEvents.length" :class="filtered ? 'mt-24' : 'mt-2'">
+            <div v-if="fallbackEvents.length" :class="filtered ? 'mt-32' : 'mt-2'">
                 <p class="text-xl text-gray-700 leading-tight mb-6">
-                    {{ filtered ? 'Other events you might like:' : 'Here are some events you might like:' }}
+                    {{ filtered ? 'Other events you might like:' : 'Events you might like:' }}
                 </p>
 
                 <event-grid

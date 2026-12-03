@@ -10,7 +10,7 @@
              alone, ignoring the filters and dates, so under "No exact
              matches" they need the clear gap and their own heading rather
              than sitting directly beneath it as an apparent answer to it. -->
-        <div v-if="similarEvents.length" :class="hasAny ? 'mt-24' : 'mt-2'">
+        <div v-if="similarEvents.length" :class="hasAny ? 'mt-32' : 'mt-2'">
             <p class="text-xl text-gray-700 leading-tight mb-6">
                 {{ suggestionsIntro }}
             </p>
@@ -41,12 +41,12 @@ const suggestionsIntro = computed(() => {
   if (isRemote.value) {
     return hasAny.value
       ? 'Other online events you might like:'
-      : 'Here are some online events you might be interested in:'
+      : 'Online events you might like:'
   }
 
   return hasAny.value
     ? 'Other events you might like:'
-    : 'Here are some events in nearby areas you might be interested in:'
+    : 'Nearby events you might like:'
 })
 
 const props = defineProps({

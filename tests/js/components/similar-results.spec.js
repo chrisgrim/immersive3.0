@@ -129,7 +129,7 @@ describe('similar-results.vue', () => {
             const wrapper = await mountEmptyState({ suggestions: 3 });
 
             expect(wrapper.text()).toContain('Other events you might like:');
-            expect(wrapper.html()).toContain('mt-24');
+            expect(wrapper.html()).toContain('mt-32');
         });
 
         it('counts a real price range but not the default full-range slider', async () => {
@@ -145,8 +145,8 @@ describe('similar-results.vue', () => {
         it('offers the nearby events as before, with no "other" and no gap', async () => {
             const wrapper = await mountEmptyState({ suggestions: 3 });
 
-            expect(wrapper.text()).toContain('Here are some events in nearby areas');
-            expect(wrapper.text()).not.toContain('some other events');
+            expect(wrapper.text()).toContain('Nearby events you might like:');
+            expect(wrapper.text()).not.toContain('Other events');
             expect(wrapper.find('.event-list').exists()).toBe(true);
         });
 
@@ -157,7 +157,7 @@ describe('similar-results.vue', () => {
 
         it('offers online events when the suggestions are remote', async () => {
             const wrapper = await mountEmptyState({ suggestions: 2, isRemote: true });
-            expect(wrapper.text()).toContain('Here are some online events');
+            expect(wrapper.text()).toContain('Online events you might like:');
         });
 
         it('still explains itself when there is nothing nearby to suggest', async () => {
@@ -166,7 +166,7 @@ describe('similar-results.vue', () => {
             const wrapper = await mountEmptyState({ suggestions: 0 });
 
             expect(wrapper.text()).toContain("Sorry, we couldn't find any events in Los Angeles");
-            expect(wrapper.text()).not.toContain('nearby areas');
+            expect(wrapper.text()).not.toContain('Nearby events');
             expect(wrapper.find('.event-list').exists()).toBe(false);
         });
     });
