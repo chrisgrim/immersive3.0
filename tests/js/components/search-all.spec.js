@@ -111,6 +111,23 @@ describe('all.vue — empty state', () => {
         expect(wrapper.text()).toContain('Try changing or removing some of your search filters.');
     });
 
+    it('says how many filters are on, counting each category and genre', async () => {
+        SearchStore.state.filters.categories = [7, 8];
+        SearchStore.state.filters.tags = [3];
+        const wrapper = mountAll(page([], { total: 0, has_more: false }));
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('You have 3 filters applied. Try changing');
+    });
+
+    it('says "1 filter", not "1 filters"', async () => {
+        SearchStore.state.filters.categories = [7];
+        const wrapper = mountAll(page([], { total: 0, has_more: false }));
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('You have 1 filter applied.');
+    });
+
     it('says nothing about "your filters" when search itself is down', async () => {
         SearchStore.state.filters.categories = [7];
         const down = page([], { total: 0, has_more: false, search_unavailable: true });

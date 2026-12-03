@@ -16,7 +16,7 @@
                ref="loc"
                class="location-search-input relative text-1xl rounded-full h-full bg-transparent w-full font-bold z-40 focus:border-none focus:rounded-full focus:bg-white focus:shadow-custom-7 placeholder-black"
                v-model="searchInput"
-               :placeholder="compact ? 'Search' : 'Search by City'"
+               :placeholder="compact ? 'Search' : 'Search by city, state, or country'"
                @input="updateLocations"
                @focus="onInputFocus"
                autocomplete="false"

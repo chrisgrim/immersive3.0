@@ -11,7 +11,7 @@
         <template v-else-if="hasAny">
             <h2 class="text-2.5xl text-black font-medium">No exact matches</h2>
             <p class="text-xl text-gray-700 mt-2 leading-tight">
-                Try changing or
+                <template v-if="count">You have {{ count }} {{ count === 1 ? 'filter' : 'filters' }} applied. </template>Try changing or
                 <button
                     type="button"
                     @click="clearAll"
@@ -38,5 +38,5 @@ defineProps({
 })
 
 const { context } = useSearchContext()
-const { hasAny, clearAll } = useNoResultsFilters()
+const { hasAny, count, clearAll } = useNoResultsFilters()
 </script>

@@ -11,7 +11,7 @@ import { useSearchFilters } from '@/composables/useSearchFilters';
  * empty?", and a date range answers it as often as a category does.
  */
 export function useNoResultsFilters() {
-    const { hasActiveFilters } = useSearchFilters();
+    const { hasActiveFilters, hasPriceFilter } = useSearchFilters();
 
     // Dates from the search that produced these results (its address), not the
     // store: mobile's search overlay clears the store's dates as a draft, before
@@ -23,6 +23,14 @@ export function useNoResultsFilters() {
     });
 
     const hasAny = computed(() => hasActiveFilters.value || searchedDates.value);
+
+    // How many things are narrowing it, the way someone would count what they
+    // picked: each category, each genre, a price range, a date range.
+    const count = computed(() => {
+        const f = SearchStore.state.filters;
+        return (f.categories?.length || 0) + (f.tags?.length || 0)
+            + (hasPriceFilter.value ? 1 : 0) + (searchedDates.value ? 1 : 0);
+    });
 
     // Back to the same place with nothing narrowing it. A fresh load rather than
     // reaching into the search bar's state: desktop and mobile each keep their
@@ -36,5 +44,5 @@ export function useNoResultsFilters() {
         window.location.assign(`${window.location.pathname}?${params.toString()}`);
     };
 
-    return { hasAny, clearAll };
+    return { hasAny, count, clearAll };
 }

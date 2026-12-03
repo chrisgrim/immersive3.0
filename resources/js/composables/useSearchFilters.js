@@ -66,5 +66,5 @@ export function useSearchFilters() {
         window.dispatchEvent(new CustomEvent('open-filters'));
     };
 
-    return { hasActiveFilters, filterDimensions, filterSummary, openFilters };
+    return { hasActiveFilters, hasPriceFilter, filterDimensions, filterSummary, openFilters };
 }
