@@ -98,7 +98,7 @@ describe('similar-results.vue', () => {
             const text = (await mountEmptyState({ suggestions: 2 })).text();
 
             expect(text).toContain('No exact matches');
-            expect(text).toContain('Here are some other events outside your filters you might be interested in:');
+            expect(text).toContain('Other events you might like:');
         });
 
         it('"removing" clears the filters and dates but keeps the place', async () => {
@@ -128,7 +128,7 @@ describe('similar-results.vue', () => {
             setFilters({ tags: [1] });
             const wrapper = await mountEmptyState({ suggestions: 3 });
 
-            expect(wrapper.text()).toContain('Here are some other events outside your filters you might be interested in:');
+            expect(wrapper.text()).toContain('Other events you might like:');
             expect(wrapper.html()).toContain('mt-24');
         });
 

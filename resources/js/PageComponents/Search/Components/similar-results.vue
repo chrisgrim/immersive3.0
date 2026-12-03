@@ -40,12 +40,12 @@ const { hasAny } = useNoResultsFilters()
 const suggestionsIntro = computed(() => {
   if (isRemote.value) {
     return hasAny.value
-      ? 'Here are some other online events outside your filters you might be interested in:'
+      ? 'Other online events you might like:'
       : 'Here are some online events you might be interested in:'
   }
 
   return hasAny.value
-    ? 'Here are some other events outside your filters you might be interested in:'
+    ? 'Other events you might like:'
     : 'Here are some events in nearby areas you might be interested in:'
 })
 
