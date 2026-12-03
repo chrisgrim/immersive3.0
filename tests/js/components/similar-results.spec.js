@@ -129,7 +129,7 @@ describe('similar-results.vue', () => {
             const wrapper = await mountEmptyState({ suggestions: 3 });
 
             expect(wrapper.text()).toContain('Here are some other events outside your filters you might be interested in:');
-            expect(wrapper.html()).toContain('mt-12');
+            expect(wrapper.html()).toContain('mt-24');
         });
 
         it('counts a real price range but not the default full-range slider', async () => {
