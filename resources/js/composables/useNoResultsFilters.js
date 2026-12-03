@@ -15,24 +15,42 @@ import { useSearchFilters } from '@/composables/useSearchFilters';
  * The store keeps category and genre ids; their names come from the same
  * cached lists the filter panel loads, fetched once per page.
  */
-let namesPromise = null;
+// Seeded from the page (the names of whatever the address searched for, which
+// the server resolves anyway, closed categories included); a filter applied
+// later without a reload is always one the panel offered, so the active lists
+// cover it.
 const names = ref({ categories: {}, tags: {} });
+let loading = null;
 
-function loadNames() {
-    if (!namesPromise) {
-        // The page's shared client (window.axios, set up in bootstrap) when there is one.
-        const http = window.axios || axios;
-        namesPromise = Promise.all([
-            http.get('/api/categories/active/cached'),
-            http.get('/api/genres/active/cached'),
-        ]).then(([c, g]) => {
-            const byId = (list) => Object.fromEntries((Array.isArray(list) ? list : []).map((x) => [x.id, x.name]));
-            names.value = { categories: byId(c.data), tags: byId(g.data) };
-        }).catch(() => {
-            namesPromise = null; // try again next time; the lines just wait for names
-        });
-    }
-    return namesPromise;
+// Read each time it is asked for, not when this file loads, so the page script that
+// writes window.Laravel.page has certainly run.
+function seedNames() {
+    const seed = window.Laravel?.page?.filterNames || {};
+    names.value = {
+        categories: { ...(seed.categories || {}), ...names.value.categories },
+        tags: { ...(seed.tags || {}), ...names.value.tags },
+    };
+}
+
+function loadMissing(categoryIds, tagIds) {
+    const missing = (ids, kind) => (ids || []).some((id) => !(id in names.value[kind]));
+    if (loading || (!missing(categoryIds, 'categories') && !missing(tagIds, 'tags'))) return;
+
+    // The page's shared client (window.axios, set up in bootstrap) when there is one.
+    const http = window.axios || axios;
+    const byId = (list) => Object.fromEntries((Array.isArray(list) ? list : []).map((x) => [x.id, x.name]));
+    loading = Promise.all([
+        http.get('/api/categories/active/cached'),
+        http.get('/api/genres/active/cached'),
+    ]).then(([c, g]) => {
+        names.value = {
+            categories: { ...byId(c.data), ...names.value.categories },
+            tags: { ...byId(g.data), ...names.value.tags },
+        };
+    }).catch(() => {}).finally(() => {
+        // A failed or partial answer may be tried again, once a few seconds on.
+        setTimeout(() => { loading = null; }, 3000);
+    });
 }
 
 // "2026-12-02" (or a full timestamp) as a plain calendar date, never shifted by
@@ -60,14 +78,15 @@ export function formatDateRange(start, end) {
 const money = (v) => `$${String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 export function useNoResultsFilters() {
+    seedNames();
     const filters = computed(() => SearchStore.state.filters);
     const dates = computed(() => SearchStore.state.dates);
     const { filterDimensions } = useSearchFilters();
 
-    // Also when a filter changes while the page is still empty.
-    watchEffect(() => {
-        if (filters.value.categories?.length || filters.value.tags?.length) loadNames();
-    });
+    // Names for any id the page wasn't given. Only the empty state's heading
+    // asks (it is mounted only when a search came back empty), so a page with
+    // results never fetches the lists.
+    const loadNames = () => watchEffect(() => loadMissing(filters.value.categories, filters.value.tags));
 
     const named = (ids, kind) => (ids || []).map((id) => names.value[kind][id]).filter(Boolean);
 
@@ -107,5 +126,5 @@ export function useNoResultsFilters() {
         window.location.assign(`${window.location.pathname}?${params.toString()}`);
     };
 
-    return { lines, hasAny, clearAll };
+    return { lines, hasAny, clearAll, loadNames };
 }

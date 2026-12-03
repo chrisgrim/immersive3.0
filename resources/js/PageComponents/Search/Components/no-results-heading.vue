@@ -37,7 +37,8 @@ const props = defineProps({
 })
 
 const { context } = useSearchContext()
-const { lines, hasAny, clearAll } = useNoResultsFilters()
+const { lines, hasAny, clearAll, loadNames } = useNoResultsFilters()
+loadNames()
 
 const heading = computed(() => {
     if (props.message) return props.message

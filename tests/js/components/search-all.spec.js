@@ -101,3 +101,28 @@ describe('all.vue — Show more', () => {
         expect(searchCall()).toBeUndefined();
     });
 });
+
+describe('all.vue — empty state', () => {
+    const askedForNames = () => [...axios.get.mock.calls, ...(window.axios?.get?.mock?.calls || [])]
+        .some(([url]) => String(url).includes('/active/cached'));
+
+    it('never fetches the category and genre lists while there are results', async () => {
+        SearchStore.state.filters.categories = [7];
+        mountAll(page([1, 2]));
+        await flushPromises();
+
+        expect(askedForNames()).toBe(false);
+    });
+
+    it('says nothing about "your filters" when search itself is down', async () => {
+        SearchStore.state.filters.categories = [7];
+        const down = page([], { total: 0, has_more: false, search_unavailable: true });
+        axios.get.mockImplementation(async (url) => ({ data: String(url).includes('/active/cached') ? [] : { data: [{ id: 1, name: 'Fallback' }] } }));
+        const wrapper = mountAll(down);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Search is temporarily unavailable');
+        expect(wrapper.text()).not.toContain('outside your filters');
+        expect(wrapper.text()).not.toContain('Clear all filters');
+    });
+});

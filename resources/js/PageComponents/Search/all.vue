@@ -33,9 +33,9 @@
             <!-- Fetched unfiltered, so under the filter lines
                  they need the gap and the "other" wording rather than reading
                  as an answer to it. -->
-            <div v-if="fallbackEvents.length" :class="hasAny ? 'mt-12' : 'mt-2'">
+            <div v-if="fallbackEvents.length" :class="filtered ? 'mt-12' : 'mt-2'">
                 <p class="text-xl text-gray-700 leading-tight mb-6">
-                    {{ hasAny ? 'Here are some other events outside your filters you might be interested in:' : 'Here are some events you might like:' }}
+                    {{ filtered ? 'Here are some other events outside your filters you might be interested in:' : 'Here are some events you might like:' }}
                 </p>
 
                 <event-grid
@@ -73,6 +73,9 @@ import ResultsHeader from './Components/results-header.vue'
 // dates included, narrowed this search, so the suggestions can say they're
 // outside it.
 const { hasAny } = useNoResultsFilters()
+// The filter lines aren't shown under "search is unavailable", so neither is
+// "outside your filters".
+const filtered = computed(() => hasAny.value && !events.value?.search_unavailable)
 
 const props = defineProps({
     searchedEvents: {

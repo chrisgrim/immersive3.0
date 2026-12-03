@@ -134,6 +134,17 @@ describe('similar-results.vue', () => {
             expect(assign).toHaveBeenCalledWith('/index/search?city=Finland&lat=61&lng=25&page=1');
         });
 
+        it('names a category the active list leaves out, from what the page was given', async () => {
+            // A saved search or old link to a category with no running events:
+            // the active list the page could fetch doesn't have it.
+            window.Laravel = { ...(window.Laravel || {}), page: { filterNames: { categories: { 99: 'Closed Category' }, tags: {} } } };
+            setFilters({ categories: [99] });
+            const text = (await mountEmptyState()).text();
+            window.Laravel.page = {};
+
+            expect(text).toContain('Category: Closed Category');
+        });
+
         it('still fills the column with suggestions rather than leaving it blank', async () => {
             setFilters({ tags: [1] });
             const wrapper = await mountEmptyState({ suggestions: 3 });
