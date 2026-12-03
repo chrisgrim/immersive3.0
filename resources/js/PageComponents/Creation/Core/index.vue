@@ -76,6 +76,11 @@
                     <ShowRunPicker />
                 </div>
 
+                <!-- Which listing this is, for people with many editors open. -->
+                <p v-if="event.name" class="hidden md:block flex-1 min-w-0 text-center text-[1.5rem] text-[#6a6a6a] truncate" :title="event.name">
+                    Editing <span class="font-semibold text-[#222222]">{{ event.name }}</span>
+                </p>
+
                 <button
                     @click="goToNext"
                     :disabled="isSubmitting || !isComponentReady"
