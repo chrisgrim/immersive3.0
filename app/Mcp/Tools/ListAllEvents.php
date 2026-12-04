@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Mcp\Tools\Concerns\FormatsEvents;
 use App\Models\Category;
 use App\Models\Event;
+use App\Models\Events\Location;
 use App\Models\Organizer;
 use App\Scopes\LatestPublishedFirstScope;
 use App\Support\ShowHistory;
@@ -43,7 +44,7 @@ class ListAllEvents extends Tool
     {
         // MCP arguments arrive in the JSON-RPC body, past Laravel's TrimStrings,
         // so " moment factory " would otherwise match 4 events instead of 28.
-        foreach (['search', 'text'] as $key) {
+        foreach (['search', 'text', 'country', 'region', 'city'] as $key) {
             if (is_string($request->get($key))) {
                 $request->merge([$key => trim($request->get($key))]);
             }
@@ -57,6 +58,9 @@ class ListAllEvents extends Tool
             'genre' => 'nullable|string|max:100',
             'status' => 'nullable|string|in:published,embargoed,live,in_review,needs_revision,draft,any',
             'showtype' => 'nullable|string|in:s,o,a,l',
+            'country' => 'nullable|string|max:100',
+            'region' => 'nullable|string|max:100',
+            'city' => 'nullable|string|max:100',
             'closing_before' => 'nullable|date',
             'closing_after' => 'nullable|date',
             'include_archived' => 'nullable|boolean',
@@ -115,6 +119,22 @@ class ListAllEvents extends Tool
             $query->where('showtype', $validated['showtype']);
         }
 
+        // Kathryn, 2026-12-03: "California", "British Columbia" and "Japan"
+        // all came back as the whole catalog, because there was no place
+        // filter to send them to.
+        if (filled($validated['country'] ?? null)) {
+            $this->applyPlace($query, 'country', 'country_long', $validated['country']);
+        }
+
+        if (filled($validated['region'] ?? null)) {
+            $this->applyPlace($query, 'region', 'region_long', $validated['region'], scopeToCountry: true);
+        }
+
+        if (filled($validated['city'] ?? null)) {
+            $term = '%'.$this->escapeLike($validated['city']).'%';
+            $query->whereHas('location', fn (Builder $q) => $q->where('city', 'LIKE', $term));
+        }
+
         // closingDate is what actually takes a listing off the site, so it is
         // the field to sweep on when hunting for runs about to expire.
         if (filled($validated['closing_before'] ?? null)) {
@@ -166,6 +186,11 @@ class ListAllEvents extends Tool
                 'category' => $event->category?->name,
                 'category_id' => $event->category_id,
                 'genres' => $event->genres->pluck('name')->all(),
+                // Where it is, as the public page names it (no street), so a
+                // regional sweep needs no get-event per row. Null for online shows.
+                'city' => $event->location?->city ?: null,
+                'region' => $event->location?->region_long ?: ($event->location?->region ?: null),
+                'country' => $event->location?->country_long ?: ($event->location?->country ?: null),
                 'showtype' => $event->showtype,
                 'showtype_label' => $this->showtypeLabel($event->showtype),
                 'closing_date' => $event->closingDate,
@@ -236,6 +261,58 @@ class ListAllEvents extends Tool
     }
 
     /**
+     * A place is saved however Google or the organizer wrote it: "JP" or
+     * "Japan", "CA" or "California", "BC" or "British Columbia", often with
+     * only one of the two columns filled. So the term is widened to every
+     * form the saved listings pair it with, and a listing matches on any of
+     * them. A region also keeps to the countries those pairings came from,
+     * so "Washington" finds WA in the US and not Western Australia's WA.
+     * The table's collation ignores case and accents (Quebec = Québec).
+     */
+    protected function applyPlace(Builder $query, string $codeColumn, string $longColumn, string $term, bool $scopeToCountry = false): void
+    {
+        $pairs = Location::query()
+            ->where($codeColumn, $term)
+            ->orWhere($longColumn, $term)
+            ->distinct()
+            ->get(array_merge([$codeColumn, $longColumn], $scopeToCountry ? ['country', 'country_long'] : []));
+
+        $forms = $pairs->flatMap(fn ($row) => [$row->{$codeColumn}, $row->{$longColumn}])
+            ->push($term)->filter()->unique()->values()->all();
+
+        $countries = $scopeToCountry
+            ? $this->placeForms('country', 'country_long', $pairs->flatMap(fn ($row) => [$row->country, $row->country_long])->filter()->unique()->values()->all())
+            : [];
+
+        $query->whereHas('location', function (Builder $q) use ($codeColumn, $longColumn, $forms, $countries) {
+            $q->where(fn (Builder $w) => $w->whereIn($codeColumn, $forms)->orWhereIn($longColumn, $forms));
+
+            if ($countries) {
+                $q->where(fn (Builder $w) => $w->whereIn('country', $countries)->orWhereIn('country_long', $countries));
+            }
+        });
+    }
+
+    /**
+     * Every saved form of these places: "CA" brings in "Canada" and the
+     * reverse, wherever some listing has saved the two side by side.
+     */
+    protected function placeForms(string $codeColumn, string $longColumn, array $places): array
+    {
+        if (! $places) {
+            return [];
+        }
+
+        return Location::query()
+            ->whereIn($codeColumn, $places)
+            ->orWhereIn($longColumn, $places)
+            ->distinct()
+            ->get([$codeColumn, $longColumn])
+            ->flatMap(fn ($row) => [$row->{$codeColumn}, $row->{$longColumn}])
+            ->merge($places)->filter()->unique()->values()->all();
+    }
+
+    /**
      * Accept either an organizer id or a name fragment, so a client that only
      * knows what the user called the company does not have to look it up first.
      */
@@ -294,6 +371,9 @@ class ListAllEvents extends Tool
                 ->description('Moderators/admins only (everyone else always gets published events). "live" = published or embargoed; "draft" = anything still in the creation wizard. Defaults to "any".'),
             'category' => $schema->string()->description('Restrict to one category: either its numeric id or a fragment of its name (e.g. "Escape Rooms"). Use list-event-attributes type=categories for the list. This is the reliable way to enumerate every event in a category.'),
             'genre' => $schema->string()->description('Restrict to events carrying this genre/tag: either its numeric id or a fragment of its name. Matches if ANY of the event\'s genres match.'),
+            'country' => $schema->string()->description('Only in-person events in this country, by name or two-letter code ("Japan" or "JP", "United Kingdom" or "GB"). Online-only events have no country and never match. Each result carries city, region and country.'),
+            'region' => $schema->string()->description('Only in-person events in this state, province or region, by name or code ("California" or "CA", "British Columbia" or "BC", "Tokyo", "England"). Combine with country when a code could mean two places.'),
+            'city' => $schema->string()->description('Only in-person events whose city contains this text (e.g. "Tokyo" misses wards saved as "Shibuya"; use region="Tokyo" for the whole prefecture).'),
             'showtype' => $schema->string()->enum(['s', 'o', 'a', 'l'])->description('s = specific dates, o = ongoing/recurring, a = always available, l = the retired "limited" type.'),
             'closing_before' => $schema->string()->description('Only events whose closingDate is on or before this date ("Y-m-d" or "Y-m-d H:i:s"). This is the expiry sweep: closing_before = a month from now finds runs about to drop off the site.'),
             'closing_after' => $schema->string()->description('Only events whose closingDate is on or after this date. Combine with closing_before for a window.'),

@@ -370,3 +370,67 @@ test('a retired limited-type event is labelled so the client knows to convert it
         ->assertOk()
         ->assertSee('retired type');
 });
+
+// ── place (Kathryn, 2026-12-03: "California", "British Columbia", "Japan") ──
+
+function placedEvent(string $name, array $location): Event
+{
+    $event = strangerEvent(['name' => $name]);
+    $event->location()->create($location);
+
+    return $event;
+}
+
+test('country matches a listing however its country was saved, code or name', function () {
+    placedEvent('Saved As Code', ['city' => 'Shibuya', 'region' => 'Tokyo', 'country' => 'JP', 'country_long' => 'Japan']);
+    placedEvent('Saved As Code Only', ['city' => 'Osaka', 'country' => 'JP']);
+    placedEvent('Saved As Name Only', ['city' => 'Kyoto', 'country' => 'Japan']);
+    placedEvent('Somewhere Else', ['city' => 'Seoul', 'country' => 'KR', 'country_long' => 'South Korea']);
+
+    foreach (['Japan', 'JP', 'japan'] as $term) {
+        EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['country' => $term])
+            ->assertOk()
+            ->assertSee(['Saved As Code', 'Saved As Code Only', 'Saved As Name Only'])
+            ->assertDontSee('Somewhere Else');
+    }
+});
+
+test('region matches a state or province by name or code, and ignores accents', function () {
+    placedEvent('LA Show', ['city' => 'Los Angeles', 'region' => 'CA', 'region_long' => 'California', 'country' => 'US']);
+    placedEvent('SF Show', ['city' => 'San Francisco', 'region' => 'CA', 'country' => 'US']);
+    placedEvent('Vancouver Show', ['city' => 'Vancouver', 'region' => 'BC', 'region_long' => 'British Columbia', 'country' => 'CA', 'country_long' => 'Canada']);
+    placedEvent('Victoria Show', ['city' => 'Victoria', 'region' => 'British Columbia', 'country' => 'Canada']);
+    placedEvent('Montreal Show', ['city' => 'Montréal', 'region' => 'Québec', 'country' => 'CA']);
+
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'California'])
+        ->assertSee(['LA Show', 'SF Show'])->assertDontSee(['Vancouver Show', 'Montreal Show']);
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'BC'])
+        ->assertSee(['Vancouver Show', 'Victoria Show'])->assertDontSee('LA Show');
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'Quebec'])
+        ->assertSee('Montreal Show')->assertDontSee('Vancouver Show');
+});
+
+test('a region name keeps to its own country when two places share a code', function () {
+    placedEvent('Seattle Show', ['city' => 'Seattle', 'region' => 'WA', 'region_long' => 'Washington', 'country' => 'US', 'country_long' => 'United States']);
+    placedEvent('Perth Show', ['city' => 'Perth', 'region' => 'WA', 'region_long' => 'Western Australia', 'country' => 'AU', 'country_long' => 'Australia']);
+
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'Washington'])
+        ->assertSee('Seattle Show')->assertDontSee('Perth Show');
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'WA', 'country' => 'Australia'])
+        ->assertSee('Perth Show')->assertDontSee('Seattle Show');
+});
+
+test('a place that matches nothing returns nothing, not everything', function () {
+    placedEvent('Real Place', ['city' => 'Paris', 'country' => 'FR', 'country_long' => 'France']);
+
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['country' => 'Atlantis'])
+        ->assertOk()->assertSee('"total_matching":0', false)->assertDontSee('Real Place');
+});
+
+test('each row says where it is, so a regional sweep needs no follow-up call', function () {
+    placedEvent('Tokyo Show', ['city' => 'Shibuya', 'region' => 'Tokyo', 'country' => 'JP', 'country_long' => 'Japan', 'street' => '1-2-3 Secret St']);
+
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['city' => 'shibu'])
+        ->assertSee(['"city":"Shibuya"', '"region":"Tokyo"', '"country":"Japan"'], false)
+        ->assertDontSee('Secret St');
+});
