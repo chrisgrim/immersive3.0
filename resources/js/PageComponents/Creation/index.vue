@@ -146,9 +146,15 @@
 								<span v-if="row.waiting" class="inline-flex mt-2 px-3 py-1 rounded-full bg-[#fff4e5] text-md font-medium text-[#b45309]">{{ row.waiting }} asking to join</span>
 							</div>
 
-							<div class="hidden md:flex flex-row items-center">
-								<div class="w-4 h-4 rounded-full" :class="row.live ? 'bg-green-500' : 'bg-slate-200'"></div>
-								<p class="text-lg font-medium text-gray-500 ml-4">{{ row.live ? `${row.live} on now` : 'none on now' }}</p>
+							<div class="hidden md:flex flex-col justify-center">
+								<div class="flex flex-row items-center">
+									<div class="w-4 h-4 rounded-full" :class="row.live ? 'bg-green-500' : 'bg-slate-200'"></div>
+									<p class="text-lg font-medium text-gray-500 ml-4">{{ row.live ? `${row.live} on now` : 'none on now' }}</p>
+								</div>
+								<div v-if="row.unfinished" class="flex flex-row items-center mt-2" data-show-run-unfinished>
+									<div class="w-4 h-4 rounded-full bg-orange-400"></div>
+									<p class="text-lg font-medium text-gray-500 ml-4">{{ row.unfinished }}</p>
+								</div>
 							</div>
 
 							<div class="hidden md:flex justify-center items-center">
@@ -974,6 +980,15 @@ const listRows = computed(() => {
 		};
 		group.pictures = group.events.slice(0, 3).map(pictureOf);
 		group.live = group.events.filter((event) => ['p', 'e'].includes(event.status) && isActive(event)).length;
+		// What's still unfinished inside, so a closed card doesn't hide it:
+		// in review, sent back to revise, and drafts (everything else that
+		// isn't published, the wizard's steps included).
+		const unfinished = [
+			[group.events.filter((event) => !['p', 'e', 'r', 'n'].includes(event.status)).length, 'draft', 'drafts'],
+			[group.events.filter((event) => event.status === 'r').length, 'in review', 'in review'],
+			[group.events.filter((event) => event.status === 'n').length, 'to revise', 'to revise'],
+		].filter(([count]) => count);
+		group.unfinished = unfinished.map(([count, one, many]) => `${count} ${count === 1 ? one : many}`).join(' · ');
 		group.clicks = group.events.reduce((sum, event) => sum + (event.total_clicks || 0), 0);
 		group.joining = group.events.filter((event) => !event.run_of).length;
 		group.waiting = keptById.value[group.project.id]?.pending_requests || 0;

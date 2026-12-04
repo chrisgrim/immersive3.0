@@ -99,6 +99,24 @@ describe('show runs in the hosting list', () => {
         expect(wrapper.find('section').text()).toContain('Waiting to join');
     });
 
+    // A closed card said only "7 on now", hiding the drafts and the runs in
+    // review inside it.
+    it('says what is unfinished inside a closed card, and nothing when all are on', () => {
+        try { localStorage.setItem('hosting.eventFilter', 'active'); } catch { /* no storage */ }
+        const on = (id, name, extra = {}) => ({ ...past(id, name, nona), isShowing: true, closingDate: '2099-01-01 00:00:00', ...extra });
+        const wrapper = mountWith([
+            on(1, 'Vienna'), on(2, 'Lisbon'),
+            on(3, 'Test', { status: '2' }), on(4, 'Brussels', { status: 'r' }), on(5, 'Paris', { status: 'r' }), on(6, 'Rome', { status: 'n' }),
+        ]);
+
+        const card = wrapper.find('section');
+        expect(card.text()).toContain('2 on now');
+        expect(card.find('[data-show-run-unfinished]').text()).toBe('1 draft · 2 in review · 1 to revise');
+
+        const allOn = mountWith([on(1, 'Vienna'), on(2, 'Lisbon')]);
+        expect(allOn.find('[data-show-run-unfinished]').exists()).toBe(false);
+    });
+
     it('remembers an opened show run card in this browser', async () => {
         localStorage.removeItem('hosting.openShowRuns');
         const events = [past(1, 'Run A', nona), past(2, 'Run B', nona)];
