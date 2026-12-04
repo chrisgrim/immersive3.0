@@ -121,6 +121,12 @@ class ListAllEvents extends Tool
 
         // Without these, a place sent under any name was silently ignored and
         // the whole catalog came back as if it had matched.
+        // An online listing keeps its old location row when it moves online,
+        // so a place only counts where the site itself would map it.
+        if (filled($validated['country'] ?? null) || filled($validated['region'] ?? null) || filled($validated['city'] ?? null)) {
+            $query->where(fn (Builder $q) => $q->where('hasLocation', true)->orWhere('attendance_type_id', 1));
+        }
+
         if (filled($validated['country'] ?? null)) {
             $this->applyPlace($query, 'country', 'country_long', $validated['country']);
         }
@@ -187,9 +193,7 @@ class ListAllEvents extends Tool
                 'genres' => $event->genres->pluck('name')->all(),
                 // Where it is, as the public page names it (no street), so a
                 // regional sweep needs no get-event per row. Null for online shows.
-                'city' => $event->location?->city ?: null,
-                'region' => $event->location?->region_long ?: ($event->location?->region ?: null),
-                'country' => $event->location?->country_long ?: ($event->location?->country ?: null),
+                ...$this->place($event),
                 'showtype' => $event->showtype,
                 'showtype_label' => $this->showtypeLabel($event->showtype),
                 'closing_date' => $event->closingDate,
@@ -287,9 +291,27 @@ class ListAllEvents extends Tool
             $q->where(fn (Builder $w) => $w->whereIn($codeColumn, $forms)->orWhereIn($longColumn, $forms));
 
             if ($countries) {
-                $q->where(fn (Builder $w) => $w->whereIn('country', $countries)->orWhereIn('country_long', $countries));
+                // A row with no country at all isn't from somewhere else.
+                $q->where(fn (Builder $w) => $w->whereIn('country', $countries)->orWhereIn('country_long', $countries)
+                    ->orWhere(fn (Builder $none) => $none->where(fn (Builder $c) => $c->whereNull('country')->orWhere('country', ''))
+                        ->where(fn (Builder $c) => $c->whereNull('country_long')->orWhere('country_long', ''))));
             }
         });
+    }
+
+    /**
+     * City, region and country as the public page names them; nothing for an
+     * online listing, whatever its old location row still holds.
+     */
+    protected function place(Event $event): array
+    {
+        $location = $event->hasLocation || (int) $event->attendance_type_id === 1 ? $event->location : null;
+
+        return [
+            'city' => $location?->city ?: null,
+            'region' => $location?->region_long ?: ($location?->region ?: null),
+            'country' => $location?->country_long ?: ($location?->country ?: null),
+        ];
     }
 
     /**

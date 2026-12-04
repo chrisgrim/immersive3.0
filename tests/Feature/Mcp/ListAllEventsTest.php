@@ -373,9 +373,9 @@ test('a retired limited-type event is labelled so the client knows to convert it
 
 // ── place: saved as a code, a name or both ─────────────────────────────
 
-function placedEvent(string $name, array $location): Event
+function placedEvent(string $name, array $location, array $event = []): Event
 {
-    $event = strangerEvent(['name' => $name]);
+    $event = strangerEvent($event + ['name' => $name, 'attendance_type_id' => 1, 'hasLocation' => true]);
     $event->location()->create($location);
 
     return $event;
@@ -433,4 +433,22 @@ test('each row says where it is, so a regional sweep needs no follow-up call', f
     EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['city' => 'shibu'])
         ->assertSee(['"city":"Shibuya"', '"region":"Tokyo"', '"country":"Japan"'], false)
         ->assertDontSee('Secret St');
+});
+
+test('an online listing never matches a place, even with an old location row left over', function () {
+    placedEvent('Moved Online', ['city' => 'Kyoto', 'country' => 'JP', 'country_long' => 'Japan'], ['attendance_type_id' => 2, 'hasLocation' => false]);
+    placedEvent('Still In Kyoto', ['city' => 'Kyoto', 'country' => 'JP', 'country_long' => 'Japan']);
+
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['country' => 'Japan'])
+        ->assertSee('Still In Kyoto')->assertDontSee('Moved Online');
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['search' => 'Moved Online'])
+        ->assertSee('"city":null', false);
+});
+
+test('a region row with no country saved still matches', function () {
+    placedEvent('Seattle Show', ['city' => 'Seattle', 'region' => 'WA', 'region_long' => 'Washington', 'country' => 'US']);
+    placedEvent('Tacoma Show', ['city' => 'Tacoma', 'region' => 'Washington']);
+
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'Washington'])
+        ->assertSee(['Seattle Show', 'Tacoma Show']);
 });
