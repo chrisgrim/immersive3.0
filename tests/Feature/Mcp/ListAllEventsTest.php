@@ -371,7 +371,7 @@ test('a retired limited-type event is labelled so the client knows to convert it
         ->assertSee('retired type');
 });
 
-// ── place (Kathryn, 2026-12-03: "California", "British Columbia", "Japan") ──
+// ── place: saved as a code, a name or both ─────────────────────────────
 
 function placedEvent(string $name, array $location): Event
 {

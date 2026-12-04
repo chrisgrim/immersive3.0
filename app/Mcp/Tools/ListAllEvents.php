@@ -119,9 +119,8 @@ class ListAllEvents extends Tool
             $query->where('showtype', $validated['showtype']);
         }
 
-        // Kathryn, 2026-12-03: "California", "British Columbia" and "Japan"
-        // all came back as the whole catalog, because there was no place
-        // filter to send them to.
+        // Without these, a place sent under any name was silently ignored and
+        // the whole catalog came back as if it had matched.
         if (filled($validated['country'] ?? null)) {
             $this->applyPlace($query, 'country', 'country_long', $validated['country']);
         }
