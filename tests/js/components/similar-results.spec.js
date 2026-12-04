@@ -147,10 +147,19 @@ describe('similar-results.vue', () => {
         });
 
         // Astra and Fable: the number has to match what "removing" clears.
-        it('counts what the address searched: each id once, array forms, a price ceiling alone, and only whole date ranges', async () => {
+        it('counts what the server searched: each id once, array forms, a price ceiling alone, and only whole date ranges', async () => {
             window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&category=7,7&category%5B%5D=8&tag%5B0%5D=3&price1=50&start=2026-12-02&end=2026-12-04');
             setFilters({ categories: [], tags: [], price: [0, 50], maxPrice: 0 });
-            expect((await mountEmptyState()).text()).toContain('You have 5 filters applied.');
+            // The server reads category[]=8 over the earlier category=7,7, so: one
+            // category, one genre, a price, a date range.
+            expect((await mountEmptyState()).text()).toContain('You have 4 filters applied.');
+
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&category%5B%5D=7&category%5B%5D=8&tag=1,2');
+            expect((await mountEmptyState()).text()).toContain('You have 4 filters applied.');
+
+            // Astra: an old category[]=7 link with category 8 picked after it searches only 8.
+            window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&category%5B%5D=7&category=8');
+            expect((await mountEmptyState()).text()).toContain('You have 1 filter applied.');
 
             window.history.replaceState({}, '', '/index/search?city=Los+Angeles&lat=34&lng=-118&category=7&start=2026-12-02');
             expect((await mountEmptyState()).text()).toContain('You have 1 filter applied.');

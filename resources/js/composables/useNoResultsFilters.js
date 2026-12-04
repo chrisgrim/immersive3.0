@@ -27,15 +27,23 @@ export function useNoResultsFilters() {
     // picked: each category, each genre, a price range, a date range.
     const count = computed(() => {
         const params = searched.value;
-        // Each picked id once, from category=1,2 or category[]=1&category[]=2.
-        const picked = (name) => new Set(
-            [...params.keys()]
-                .filter((k) => k.replace(/\[.*$/, '') === name)
-                .flatMap((k) => params.getAll(k))
-                .flatMap((v) => v.split(','))
-                .map((v) => v.trim())
-                .filter(Boolean)
-        ).size;
+        // Each picked id once, from category=1,2 or category[]=1&category[]=2,
+        // read the way PHP reads it: a plain category= replaces whatever came
+        // before it, an array form after a plain one replaces that, and only the
+        // plain form splits on commas.
+        const picked = (name) => {
+            let values = [];
+            let form = null;
+            for (const [key, value] of params) {
+                const base = key.replace(/\[.*$/, '');
+                if (base !== name) continue;
+                const isArray = key !== base;
+                if (!isArray || form !== 'array') values = [];
+                form = isArray ? 'array' : 'plain';
+                values.push(...(isArray ? [value] : value.split(',')));
+            }
+            return new Set(values.map((v) => v.trim()).filter(Boolean)).size;
+        };
         const priced = Number(params.get('price0')) > 0 || params.has('price1');
         // The server only narrows by dates when it has both ends.
         const dated = Boolean(params.get('start')) && Boolean(params.get('end'));
