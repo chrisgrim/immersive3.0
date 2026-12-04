@@ -287,15 +287,30 @@ class ListAllEvents extends Tool
             ? $this->placeForms('country', 'country_long', $pairs->flatMap(fn ($row) => [$row->country, $row->country_long])->filter()->unique()->values()->all())
             : [];
 
-        $query->whereHas('location', function (Builder $q) use ($codeColumn, $longColumn, $forms, $countries) {
-            $q->where(fn (Builder $w) => $w->whereIn($codeColumn, $forms)->orWhereIn($longColumn, $forms));
+        $countryless = fn (Builder $c) => $c->where(fn (Builder $w) => $w->whereNull('country')->orWhere('country', ''))
+            ->where(fn (Builder $w) => $w->whereNull('country_long')->orWhere('country_long', ''));
 
-            if ($countries) {
-                // A row with no country at all isn't from somewhere else.
-                $q->where(fn (Builder $w) => $w->whereIn('country', $countries)->orWhereIn('country_long', $countries)
-                    ->orWhere(fn (Builder $none) => $none->where(fn (Builder $c) => $c->whereNull('country')->orWhere('country', ''))
-                        ->where(fn (Builder $c) => $c->whereNull('country_long')->orWhere('country_long', ''))));
+        $query->whereHas('location', function (Builder $q) use ($codeColumn, $longColumn, $term, $forms, $countries, $scopeToCountry, $countryless) {
+            if (! $scopeToCountry) {
+                $q->where(fn (Builder $w) => $w->whereIn($codeColumn, $forms)->orWhereIn($longColumn, $forms));
+
+                return;
             }
+
+            // The region exactly as typed always counts. Another form of it
+            // (WA for Washington) counts only in a country it was paired
+            // with, or on a row with no country to say otherwise, so a
+            // pairing with no country can't let in Western Australia's WA.
+            $q->where(fn (Builder $w) => $w->where($codeColumn, $term)->orWhere($longColumn, $term)
+                ->orWhere(fn (Builder $alias) => $alias
+                    ->where(fn (Builder $f) => $f->whereIn($codeColumn, $forms)->orWhereIn($longColumn, $forms))
+                    ->where(fn (Builder $in) => $in
+                        ->when($countries, fn (Builder $c) => $c->whereIn('country', $countries)->orWhereIn('country_long', $countries))
+                        // With no country to go by, only its own full name can
+                        // say which WA it is (one in another language, like
+                        // "Kalifornia", is fine where the country agrees).
+                        ->orWhere(fn (Builder $none) => $countryless($none)
+                            ->where(fn (Builder $l) => $l->whereNull($longColumn)->orWhere($longColumn, '')->orWhereIn($longColumn, $forms))))));
         });
     }
 

@@ -452,3 +452,13 @@ test('a region row with no country saved still matches', function () {
     EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'Washington'])
         ->assertSee(['Seattle Show', 'Tacoma Show']);
 });
+
+test('a region paired only on a row with no country does not let in the same code elsewhere', function () {
+    placedEvent('Tacoma Show', ['city' => 'Tacoma', 'region' => 'WA', 'region_long' => 'Washington']);
+    placedEvent('Perth Show', ['city' => 'Perth', 'region' => 'WA', 'region_long' => 'Western Australia', 'country' => 'AU', 'country_long' => 'Australia']);
+
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'Washington'])
+        ->assertSee('Tacoma Show')->assertDontSee('Perth Show');
+    EiServer::actingAs(catalogUser())->tool(ListAllEvents::class, ['region' => 'Western Australia'])
+        ->assertSee('Perth Show')->assertDontSee('Tacoma Show');
+});
