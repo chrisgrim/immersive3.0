@@ -127,6 +127,103 @@ test('reject is denied to non-moderators', function () {
         ->assertStatus(403);
 });
 
+// ----- remove() -----
+
+test('remove deletes a waiting organizer with its unpublished events and tells the submitter why', function () {
+    \Illuminate\Support\Facades\Storage::fake('digitalocean');
+    $owner = User::factory()->create();
+    $organizer = Organizer::factory()->create(['user_id' => $owner->id, 'status' => 'r']);
+    $draft = Event::factory()->create(['organizer_id' => $organizer->id, 'status' => 'd']);
+    $image = \App\Models\Image::factory()->create([
+        'imageable_id' => $organizer->id,
+        'imageable_type' => Organizer::class,
+        'large_image_path' => "organizer-images/{$organizer->slug}/logo.webp",
+        'thumb_image_path' => "organizer-images/{$organizer->slug}/logo-thumb.webp",
+    ]);
+    \Illuminate\Support\Facades\Storage::disk('digitalocean')->put("/public/organizer-images/{$organizer->slug}/logo.webp", 'x');
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'Not a real company'])
+        ->assertOk();
+
+    expect(Organizer::find($organizer->id))->toBeNull()
+        ->and(Event::withTrashed()->find($draft->id)->trashed())->toBeTrue()
+        ->and(\App\Models\Image::find($image->id))->toBeNull()
+        ->and(\App\Models\AuditLog::where('action', 'organizer.removed')->where('subject_id', $organizer->id)->exists())->toBeTrue()
+        ->and(\App\Models\Messaging\Message::latest('id')->value('message'))
+        ->toBe("We've reviewed your organization {$organizer->name} and it was not added to Everything Immersive.\n\nReason: Not a real company");
+    \Illuminate\Support\Facades\Storage::disk('digitalocean')->assertMissing("/public/organizer-images/{$organizer->slug}/logo.webp");
+    Mail::assertQueued(Comments::class, fn ($mail) => $mail->hasTo($owner->email));
+});
+
+test('remove refuses an organizer that is not waiting for review', function (string $status) {
+    $organizer = Organizer::factory()->create(['status' => $status]);
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'Junk'])
+        ->assertStatus(422);
+
+    expect(Organizer::find($organizer->id))->not->toBeNull();
+    Mail::assertNothingQueued();
+})->with(['p', 'n', 'd']);
+
+test('remove refuses an organizer with a live event', function (string $status) {
+    $organizer = Organizer::factory()->create(['status' => 'r']);
+    $event = Event::factory()->create(['organizer_id' => $organizer->id, 'status' => $status]);
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'Junk'])
+        ->assertStatus(422);
+
+    expect(Organizer::find($organizer->id))->not->toBeNull()
+        ->and(Event::find($event->id))->not->toBeNull();
+})->with(['p', 'e']);
+
+test('remove refuses an organizer that makes or keeps a show run', function (string $column) {
+    $organizer = Organizer::factory()->create(['status' => 'r']);
+    \App\Models\Project::factory()->create([$column => $organizer->id]);
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'Junk'])
+        ->assertStatus(422);
+
+    expect(Organizer::find($organizer->id))->not->toBeNull();
+})->with(['organizer_id', 'editor_organizer_id']);
+
+test('remove requires a reason', function () {
+    $organizer = Organizer::factory()->create(['status' => 'r']);
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", [])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['reason']);
+
+    expect(Organizer::find($organizer->id))->not->toBeNull();
+});
+
+test('remove does not email when the moderator removes their own organizer', function () {
+    $organizer = Organizer::factory()->create(['user_id' => $this->moderator->id, 'status' => 'r']);
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'test'])
+        ->assertOk();
+
+    expect(Organizer::find($organizer->id))->toBeNull()
+        ->and(\App\Models\Messaging\Message::count())->toBe(0);
+    Mail::assertNothingQueued();
+});
+
+test('remove is denied to non-moderators', function () {
+    $user = User::factory()->create(['type' => 'u']);
+    $organizer = Organizer::factory()->create(['user_id' => $user->id, 'status' => 'r']);
+
+    $this->actingAs($user)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'no'])
+        ->assertStatus(403);
+
+    expect(Organizer::find($organizer->id))->not->toBeNull();
+});
+
 // ----- moveEvents() -----
 
 test('moveEvents moves all source events to destination', function () {

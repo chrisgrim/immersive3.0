@@ -398,6 +398,7 @@ Route::middleware(['auth:sanctum', 'moderator', 'throttle:600,1,api351:'])->grou
                 Route::GET('/organizers', 'getPending');
                 Route::POST('/organizers/{organizer}/approve', 'approve');
                 Route::POST('/organizers/{organizer}/reject', 'reject');
+                Route::POST('/organizers/{organizer}/remove', 'remove');
             });
 
             // Communities

@@ -291,7 +291,13 @@ class AdminOrganizerController extends Controller
 
     public function approve(Organizer $organizer)
     {
-        $organizer->update(['status' => 'p']);
+        // Under the same lock as Remove, so a removed one is never "approved".
+        DB::transaction(function () use ($organizer) {
+            $locked = Organizer::whereKey($organizer->id)->lockForUpdate()->first();
+            abort_if(! $locked, 404);
+            $locked->update(['status' => 'p']);
+        });
+        $organizer->refresh();
 
         $message = Message::MESSAGES['ORGANIZER_APPROVED'];
         app(ModerateSubmission::class)->notifyOwner($organizer, $organizer->user, $message, $message, 'approved');
@@ -303,6 +309,9 @@ class AdminOrganizerController extends Controller
     {
         $validated = $request->validate(ModerateSubmission::REASON_RULES);
 
+        // A removed one is gone: no question about it (same lock as Remove).
+        DB::transaction(fn () => abort_if(! Organizer::whereKey($organizer->id)->lockForUpdate()->exists(), 404));
+
         // Shown to moderators as "Ask a question": many organizers are sent
         // back because nobody can tell whether the company is real yet.
         app(ModerateSubmission::class)
@@ -312,5 +321,64 @@ class AdminOrganizerController extends Controller
             'message' => 'Question sent to the organizer',
             'organizer' => $organizer->fresh(),
         ]);
+    }
+
+    /**
+     * Remove an organizer that was sent in but should not be on EI (junk, spam,
+     * not a real company): deleted for good with its own listings, and whoever
+     * sent it in is told why. Only one waiting for review, and never one with a
+     * live listing or a show run (those are real: Manage > Organizers instead).
+     */
+    public function remove(Request $request, Organizer $organizer)
+    {
+        $validated = $request->validate(ModerateSubmission::REASON_RULES);
+
+        $owner = $organizer->user;
+        $images = DB::transaction(function () use ($request, $organizer, $validated) {
+            // Under a lock on the row, so an approval crossing this one wins.
+            $locked = Organizer::whereKey($organizer->id)->lockForUpdate()->first();
+            abort_unless($locked?->status === 'r', 422, 'Only an organizer waiting for review can be removed.');
+            // Its events locked too, so one published while this runs waits, and is seen.
+            abort_if(
+                Event::withoutGlobalScopes()->where('organizer_id', $organizer->id)->whereNull('deleted_at')
+                    ->lockForUpdate()->get(['id', 'status'])->contains(fn ($event) => in_array($event->status, ['p', 'e'], true)),
+                422,
+                'This organizer has a live event. Remove it from Manage > Organizers instead.'
+            );
+            abort_if($organizer->holdsProjects(), 422, 'This organizer still makes or keeps a show run. Reassign it first.');
+
+            $organizer->nameChangeRequests()->where('status', 'pending')->update(['status' => 'withdrawn']);
+            AuditLog::record($organizer, 'organizer.removed', $request->user(), ['reason' => $validated['reason']]);
+            $images = $organizer->images()->get();
+            $organizer->images()->delete();
+            $organizer->deleteOrganizer($organizer);
+
+            return $images;
+        });
+
+        // Picture files only once the rows are gone for good.
+        foreach ($images as $image) {
+            try {
+                \App\Services\ImageHandler::deleteImage($image);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        $reason = $validated['reason'];
+        // It is gone already: a failed message must not look like a failed removal.
+        try {
+            app(ModerateSubmission::class)->notifyOwner(
+                $organizer,
+                $owner,
+                "We've reviewed your organization {$organizer->name} and it was not added to Everything Immersive.\n\nReason: {$reason}",
+                Message::MESSAGES['ORGANIZER_REMOVED']."\n\nReason: {$reason}",
+                'rejected',
+            );
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return response()->json(['message' => 'Organizer removed.']);
     }
 }

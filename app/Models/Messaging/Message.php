@@ -27,6 +27,7 @@ class Message extends Model
         'REJECTED' => 'We have reviewed your event submission and have some feedback that needs to be addressed. Please see the details below:',
         'ORGANIZER_REJECTED' => 'We have reviewed your organization and have some feedback that needs to be addressed. Please see the details below:',
         'ORGANIZER_QUESTION' => 'We have a question about your organization before we can approve it. Reply to our message on Everything Immersive, or update your organization and resubmit it.',
+        'ORGANIZER_REMOVED' => 'We have reviewed your organization and it was not added to Everything Immersive. The reason is below:',
         'ORGANIZER_APPROVED' => 'Your organization has been approved!',
         'COMMUNITY_REJECTED' => 'We have reviewed your community and have some feedback that needs to be addressed. Please see the details below:',
         'COMMUNITY_APPROVED' => 'Your community has been approved!',
