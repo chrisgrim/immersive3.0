@@ -19,19 +19,21 @@
         <!-- Date range: pinned to the top while scrolling, so the range can
              be changed from anywhere on this long page. The negative margins
              match the admin content area's padding (p-8). -->
-        <div class="sticky top-0 z-20 -mx-8 px-8 py-[1.2rem] bg-white/95 backdrop-blur border-b border-[#EBEBEB] flex items-center justify-between gap-[1.2rem]">
-            <p class="text-[1.3rem] font-semibold text-[#717171] truncate">Last {{ days }} days</p>
-            <div class="inline-flex shrink-0 bg-[#F7F7F7] rounded-full p-[0.4rem]" role="group" aria-label="Date range">
+        <div class="sticky top-0 z-20 -mx-8 px-8 py-[1.2rem] bg-white/95 backdrop-blur border-b border-[#EBEBEB] flex flex-wrap items-center justify-between gap-x-[1.2rem] gap-y-[0.8rem]">
+            <p class="text-[1.3rem] font-semibold text-[#717171]">
+                <span :class="countingSince ? 'hidden md:inline' : ''">Last {{ report?.days ?? days }} days<template v-if="countingSince"> · </template></span><template v-if="countingSince">Counting since {{ longDay(countingSince) }}</template>
+            </p>
+            <div class="inline-flex flex-wrap bg-[#F7F7F7] rounded-[2rem] p-[0.4rem]" role="group" aria-label="Date range">
                 <button
                     v-for="option in dayOptions"
                     :key="option.days"
                     type="button"
                     @click="load(option.days)"
                     :aria-pressed="days === option.days"
-                    :class="['px-[1.6rem] py-[0.8rem] rounded-full text-[1.3rem] font-semibold transition-colors',
+                    :class="['px-[0.8rem] md:px-[1.6rem] py-[0.8rem] rounded-full text-[1.3rem] font-semibold whitespace-nowrap transition-colors',
                         days === option.days ? 'bg-white shadow-[0_2px_6px_rgba(0,0,0,0.06)] text-[#222222]' : 'text-[#717171] hover:text-[#222222]']"
                 >
-                    {{ option.label }}
+                    <span class="md:hidden" aria-hidden="true">{{ option.short }}</span><span class="sr-only md:not-sr-only">{{ option.label }}</span>
                 </button>
             </div>
         </div>
@@ -282,7 +284,7 @@
                         :viewBox="`0 0 ${chart.width} ${chart.height}`"
                         class="w-full h-auto block"
                         role="img"
-                        :aria-label="`Event views per day for the last ${days} days`"
+                        :aria-label="`Event views per day for the last ${report.days} days`"
                         @mousemove="onChartMove"
                     >
                         <defs>
@@ -451,7 +453,7 @@
             </div>
 
             <p class="text-[1.2rem] text-[#717171]">
-                Bots left out: {{ report.bots.flagged.toLocaleString() }} of {{ report.bots.all_rows.toLocaleString() }} hits ({{ percent(report.bots.share) }}):
+                Bots left out, last {{ report.bots.days }} days: {{ report.bots.flagged.toLocaleString() }} of {{ report.bots.all_rows.toLocaleString() }} hits ({{ percent(report.bots.share) }}):
                 {{ report.bots.datacenter.toLocaleString() }} from cloud networks, {{ report.bots.crawler.toLocaleString() }} declared crawlers,
                 {{ report.bots.over_daily_cap.toLocaleString() }} over the daily limit, {{ report.bots.no_user_agent.toLocaleString() }} with no browser name,
                 {{ (report.bots.odd_headers ?? 0).toLocaleString() }} missing what real browsers send,
@@ -467,7 +469,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
 import LoadingSpinner from '@/GlobalComponents/loading-spinner.vue'
 import AnalyticsSection from './AnalyticsSection.vue'
-import { lineChart, nearestIndex, formatDay } from './analyticsChart.js'
+import { lineChart, nearestIndex, formatDay, longDay } from './analyticsChart.js'
 
 // The filter kinds the report counts (SiteAnalyticsReport::FILTER_KINDS).
 const filterKinds = [
@@ -482,9 +484,11 @@ const filterLists = [
 ]
 
 const dayOptions = [
-    { days: 7, label: '7 days' },
-    { days: 30, label: '30 days' },
-    { days: 90, label: '90 days' },
+    { days: 7, label: '7 days', short: '7d' },
+    { days: 30, label: '30 days', short: '30d' },
+    { days: 90, label: '90 days', short: '90d' },
+    { days: 180, label: '180 days', short: '180d' },
+    { days: 365, label: '1 year', short: '1y' },
 ]
 const days = ref(30)
 const report = ref(null)
@@ -563,7 +567,7 @@ const percent = (value) => (value === null || value === undefined ? 'n/a' : `${M
 // Change against the same span just before; nothing to compare with when
 // the earlier span had none.
 const change = (now, before) => {
-    if (!before) return null
+    if (!before || !previousCounted.value) return null
     const pct = Math.round(((now - before) / before) * 100)
     return { up: pct >= 0, text: `${Math.abs(pct)}%` }
 }
@@ -572,6 +576,16 @@ const ctr = (key) => {
     const views = total('event_view', 'total', key)
     return views ? total('ticket_click', 'total', key) / views : null
 }
+
+// The first day counted, when the range reaches back before it (else null).
+const countingSince = computed(() => {
+    const first = report.value?.counting_since
+    return first && first > report.value.since.slice(0, 10) ? first : null
+})
+
+// The same span just before, sent only when all of it was counted.
+const previousCounted = computed(() => !!report.value?.totals_previous)
+const beforeNote = (count) => (previousCounted.value ? `vs ${count.toLocaleString()} the ${report.value.days} days before` : 'No full period before to compare with')
 
 const unmetTotal = computed(() => report.value?.zero_result_total ?? 0)
 
@@ -593,12 +607,12 @@ const kpis = computed(() => {
             label: 'Ticket Clicks',
             value: clicks.toLocaleString(),
             change: change(clicks, total('ticket_click', 'total', 'totals_previous')),
-            note: `vs ${total('ticket_click', 'total', 'totals_previous').toLocaleString()} the ${days.value} days before`,
+            note: beforeNote(total('ticket_click', 'total', 'totals_previous')),
         },
         {
             label: 'Click-Through Rate',
             value: percent(rate),
-            change: rate !== null && previousRate !== null
+            change: previousCounted.value && rate !== null && previousRate !== null
                 ? { up: rate >= previousRate, text: `${Math.abs(Math.round((rate - previousRate) * 1000) / 10)} pts` }
                 : null,
             note: 'Ticket clicks per event page view',
@@ -633,7 +647,7 @@ const peopleFigures = computed(() => {
     const shareChange = (field) => {
         const now = share('totals', field)
         const before = share('totals_previous', field)
-        if (now === null || before === null) return null
+        if (!previousCounted.value || now === null || before === null) return null
         return { up: now >= before, text: `${Math.abs(Math.round((now - before) * 1000) / 10)} pts` }
     }
     const since = () => formatDay(measuredSince.value)
@@ -651,7 +665,7 @@ const peopleFigures = computed(() => {
             label: 'Visits (everyone)',
             value: visits,
             change: change(visits, people('totals_previous').visitors ?? 0),
-            note: `vs ${(people('totals_previous').visitors ?? 0).toLocaleString()} the ${days.value} days before`,
+            note: beforeNote(people('totals_previous').visitors ?? 0),
         },
         {
             label: 'Visits (browser confirmed)',

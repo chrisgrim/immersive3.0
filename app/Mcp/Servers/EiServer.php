@@ -136,7 +136,7 @@ class EiServer extends Server
     is never a secret location. `set-credits` keeps a run's credits or a show's writers.
 
     Moderators can read the site's own visitor analytics: `get-site-analytics`
-    for the last 90 days of searches, searches that found nothing, event views
+    for up to the last year of searches, searches that found nothing, event views
     and ticket clicks; `analytics-trend`, `analytics-top`, `analytics-paths`
     and `analytics-for` for page views, visits, devices, sources, campaigns,
     cities, paths and one event's or organizer's numbers over up to 400 days

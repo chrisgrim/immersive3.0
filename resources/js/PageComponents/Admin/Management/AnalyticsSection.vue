@@ -14,17 +14,18 @@
             <h1 class="text-[2.4rem] md:text-[3.2rem] leading-[3rem] md:leading-[4rem] font-semibold tracking-[-0.02em] mt-[0.4rem]">{{ config.title }}</h1>
             <p class="text-[1.4rem] text-[#717171]">{{ config.sub }}</p>
             <p v-if="period" class="text-[1.3rem] text-[#717171]">Google data for {{ formatDay(period.from) }} to {{ formatDay(period.to) }}</p>
+            <p v-if="countingSince" class="text-[1.3rem] text-[#717171]">Counting since {{ longDay(countingSince) }}</p>
         </div>
 
         <!-- Range -->
-        <div class="inline-flex bg-[#F7F7F7] rounded-full p-[0.4rem]" role="group" aria-label="Date range">
+        <div class="inline-flex flex-wrap bg-[#F7F7F7] rounded-[2rem] p-[0.4rem]" role="group" aria-label="Date range">
             <button
                 v-for="option in dayOptions"
                 :key="option.days"
                 type="button"
                 @click="pick(option.days)"
                 :aria-pressed="days === option.days"
-                :class="['px-[1.4rem] py-[0.8rem] rounded-full text-[1.3rem] font-semibold transition-colors',
+                :class="['px-[0.8rem] md:px-[1.4rem] py-[0.8rem] rounded-full text-[1.3rem] font-semibold whitespace-nowrap transition-colors',
                     days === option.days ? 'bg-white shadow-[0_2px_6px_rgba(0,0,0,0.06)] text-[#222222]' : 'text-[#717171] hover:text-[#222222]']"
             >
                 {{ option.label }}
@@ -145,6 +146,7 @@
 import { ref, computed, onMounted, h } from 'vue'
 import axios from 'axios'
 import LoadingSpinner from '@/GlobalComponents/loading-spinner.vue'
+import { longDay } from './analyticsChart.js'
 
 const props = defineProps({
     name: { type: String, required: true },
@@ -364,6 +366,9 @@ const onlyMissed = ref(false)
 const shown = ref(PAGE)
 // Google sections: the days the numbers cover (they end a few days back).
 const period = ref(null)
+// The site's own sections: the first day counted, when the range reaches
+// back before it.
+const countingSince = ref(null)
 
 // Section answers come in a few shapes; turn them all into flat rows.
 const normalize = (name, data) => {
@@ -457,11 +462,13 @@ const fetchRows = async (days) => {
     const request = ++latest
     loading.value = true
     failed.value = false
+    countingSince.value = null
     try {
         const { data } = await axios.get(`/api/admin/analytics/section/${props.name}`, { params: { days } })
         if (request !== latest) return
         rows.value = normalize(props.name, data.rows)
         period.value = data.period ?? null
+        countingSince.value = data.counting_since > data.since ? data.counting_since : null
         limit.value = props.name === 'countries' ? 250 : 500
         shown.value = PAGE
     } catch (error) {

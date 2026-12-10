@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import Analytics from '@/PageComponents/Admin/Management/Analytics.vue';
+import AnalyticsSection from '@/PageComponents/Admin/Management/AnalyticsSection.vue';
 
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
 
@@ -24,7 +25,7 @@ const report = (confirmed, measuredSince = confirmed === null ? null : '2026-09-
     view_sources: { by_kind: {}, outside_sites: {} },
     search_clicks: { searches: 0, searches_with_a_click: 0, click_rate: null, by_position: {} },
     countries: { US: { visitors: 30, visitors_on_measured_days: confirmed === null ? null : 20, confirmed } },
-    bots: { all_rows: 0, flagged: 0, share: null, crawler: 0, no_user_agent: 0, over_daily_cap: 0, datacenter: 0, odd_headers: 0, automation: 0 },
+    bots: { days: 30, all_rows: 0, flagged: 0, share: null, crawler: 0, no_user_agent: 0, over_daily_cap: 0, datacenter: 0, odd_headers: 0, automation: 0 },
 });
 
 const mountWith = async (data) => {
@@ -79,4 +80,53 @@ it('shows all device visits when devices have no measured days yet, and says fro
     expect(w.text()).toContain('Phone100%8');
     expect(w.text()).toContain('Devices are counted from Sep 30, when we started recording them.');
     expect(w.text()).toContain('Confirmed starts after the first whole day these were recorded.');
+});
+
+const rangeFrom = (since, days, countingSince) => ({
+    ...report(null),
+    since: `${since}T00:00:00+00:00`,
+    days,
+    counting_since: countingSince,
+});
+
+it('offers 180 days and a year', async () => {
+    const w = await mountWith(report(null));
+
+    await w.findAll('button').find((b) => b.text().endsWith('1 year')).trigger('click');
+    expect(axios.get).toHaveBeenLastCalledWith('/api/admin/analytics', { params: { days: 365 } });
+    expect(w.findAll('button').some((b) => b.text().endsWith('180 days'))).toBe(true);
+});
+
+it('says when counting started for a range that reaches back before it', async () => {
+    const w = await mountWith(rangeFrom('2025-12-11', 365, '2026-10-03'));
+    expect(w.text()).toContain('Counting since October 3, 2026');
+
+    expect((await mountWith(rangeFrom('2026-10-03', 69, '2026-10-03'))).text()).not.toContain('Counting since');
+});
+
+it('compares with the period before only when the report holds one', async () => {
+    const busy = { event_view: { total: 100, visitors: 50 }, ticket_click: { total: 20, visitors: 10 } };
+    const data = report(15);
+    data.totals = { ...data.totals, ...busy };
+    data.totals_previous = { ...data.totals, event_view: { total: 50, visitors: 25 } };
+    const compared = await mountWith(data);
+    expect(compared.text()).toContain('vs 20 the 30 days before');
+    expect(compared.text()).toContain('↑ 100%');
+
+    const alone = (await mountWith({ ...data, totals_previous: null })).text();
+    expect(alone).not.toContain('30 days before');
+    expect(alone).not.toMatch(/[↑↓]/);
+    expect(alone).toContain('No full period before to compare with');
+});
+
+it('a section page says when counting started, only for a range that reaches back before it', async () => {
+    const section = async (since) => {
+        axios.get.mockResolvedValue({ data: { name: 'places', days: 365, since, counting_since: '2026-10-03', rows: [] } });
+        const w = mount(AnalyticsSection, { props: { name: 'places', days: 365, dayOptions: [{ days: 365, label: '1 year' }] } });
+        await flushPromises();
+        return w.text();
+    };
+
+    expect(await section('2025-12-11')).toContain('Counting since October 3, 2026');
+    expect(await section('2026-10-03')).not.toContain('Counting since');
 });

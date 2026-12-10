@@ -64,7 +64,13 @@ class AdminAnalyticsController extends Controller
         }
 
         try {
-            return response()->json(['name' => $name, 'days' => $days, 'rows' => $report->section($name, $days)]);
+            return response()->json([
+                'name' => $name,
+                'days' => $days,
+                'since' => now()->subDays($days - 1)->toDateString(),
+                'counting_since' => $report->countingSince(),
+                'rows' => $report->section($name, $days),
+            ]);
         } catch (LockTimeoutException) {
             return response()->json(['message' => 'The report is still being built. Try again in a minute.'], 503);
         }

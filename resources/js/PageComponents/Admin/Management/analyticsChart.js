@@ -22,6 +22,9 @@ export const formatDay = (date) => {
     return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
+// With the year: "October 3, 2026".
+export const longDay = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+
 // points: [{ day, ... }], value: (point) => number
 export const lineChart = (points, value) => {
     const width = 1000

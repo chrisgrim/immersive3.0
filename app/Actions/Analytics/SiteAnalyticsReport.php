@@ -32,11 +32,16 @@ class SiteAnalyticsReport
     private const EVENT_PAGES_SQL = "('events.show', 'events.instance')";
 
     /**
-     * Prod logs ~15k notes a day, so a year is ~5M rows and minutes of
-     * queries on a 2-CPU server. 90 days keeps a cold build to seconds;
-     * a longer view needs a daily rollup table first.
+     * The longest range the page offers. Every count reads the raw rows, so
+     * a build slows as history grows: 35 s for the 69 days prod held on
+     * 2026-12-10 (430k rows of people). Move the long ranges to the daily
+     * totals (analytics_daily) by early 2027, before a build someone waits
+     * for outlasts nginx's 60 s.
      */
-    public const MAX_DAYS = 90;
+    public const MAX_DAYS = 365;
+
+    /** How long one build may hold the lock before another may start. */
+    private const BUILD_LOCK_SECONDS = 300;
 
     private const REMOTE = "CAST(JSON_EXTRACT(analytics_events.props, '$.remoteLocation') AS UNSIGNED)";
 
@@ -45,7 +50,7 @@ class SiteAnalyticsReport
         ELSE COALESCE(rl.name, CONCAT('Type ', ".self::REMOTE.')) END';
 
     /** Bump when the report's shape changes (see handle()). */
-    private const VERSION = 17;
+    private const VERSION = 18;
 
     /**
      * How long a report built by ei:analytics-warm is kept. It rebuilds the
@@ -81,12 +86,12 @@ class SiteAnalyticsReport
         $key = $this->reportKey($days);
 
         // One build at a time: a second request waits for the first (up to
-        // 30s) and then reads its cached result instead of starting another.
+        // 20s, so the wait plus a build fits nginx's 60s) and then reads its cached result instead of starting another.
         // Throws LockTimeoutException if that is not enough; callers answer
         // "still building, try again" (AdminAnalyticsController, the MCP tool).
         // A cached report is answered at once, without waiting on the lock
         // (section pages hold it too while they build).
-        return Cache::get($key) ?? Cache::lock('analytics:report:building', 120)->block(30, fn () => Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), fn () => $this->build($days)));
+        return Cache::get($key) ?? Cache::lock('analytics:report:building', self::BUILD_LOCK_SECONDS)->block(20, fn () => Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), fn () => $this->fresh($days)));
     }
 
     /**
@@ -97,7 +102,8 @@ class SiteAnalyticsReport
     {
         $days = max(1, min(self::MAX_DAYS, $days));
 
-        Cache::lock('analytics:report:building', 120)->block(30, fn () => Cache::put($this->reportKey($days), $this->build($days), now()->addMinutes(self::WARM_MINUTES)));
+        // Nobody is waiting on a page here, so it can outwait a long build.
+        Cache::lock('analytics:report:building', self::BUILD_LOCK_SECONDS)->block(90, fn () => Cache::put($this->reportKey($days), $this->fresh($days), now()->addMinutes(self::WARM_MINUTES)));
     }
 
     /**
@@ -109,14 +115,45 @@ class SiteAnalyticsReport
         return 'analytics:report:'.self::VERSION.":{$days}";
     }
 
+    /**
+     * A range that starts before counting did holds everything there is, the
+     * same as the longest range: answered from that one when it was just
+     * built (the warm builds it first), instead of adding up the same rows
+     * again. Only today's and no older than CACHE_MINUTES, so a copy is
+     * never staler than a report built on request; and not for a range
+     * shorter than the days its bots cover.
+     */
+    private function fresh(int $days): array
+    {
+        $longest = $days < self::MAX_DAYS ? Cache::get($this->reportKey(self::MAX_DAYS)) : null;
+
+        if ($longest !== null
+            && $longest['counting_since'] > $this->since($days)->toDateString()
+            && $longest['since'] === $this->since(self::MAX_DAYS)->toIso8601String()
+            && now()->subMinutes(self::CACHE_MINUTES)->lte($longest['built_at'])
+            && $days >= $longest['bots']['days']) {
+            return array_merge($longest, ['days' => $days, 'since' => $this->since($days)->toIso8601String()]);
+        }
+
+        return $this->build($days);
+    }
+
     private function build(int $days): array
     {
         // Whole UTC days: today and the $days - 1 before it.
-        $since = now()->subDays($days - 1)->startOfDay();
+        $since = $this->since($days);
+        $previous = $since->copy()->subDays($days);
+        $builtAt = now()->toIso8601String();
+        $oldest = $this->oldestRow();
+        // Bot rows are kept only this long, so a longer range would set a
+        // month of bots against months of people.
+        $botDays = min($days, max(7, (int) config('analytics.bot_raw_days', 30)));
 
         return [
             'days' => $days,
+            'built_at' => $builtAt,
             'since' => $since->toIso8601String(),
+            'counting_since' => $this->countingSince($oldest),
             'totals' => $this->totals($since, null, $this->measuredWindow($days)),
             'countries' => $this->countries($since, $days),
             'devices' => $this->devices($since, $days),
@@ -124,10 +161,13 @@ class SiteAnalyticsReport
             // The same span just before, for "vs prior period".
             // Same length, ending at this time of day N days ago, so a
             // part-day today is not set against a whole one (measured
-            // counts are whole days from the daily totals).
-            'totals_previous' => $this->totals($since->copy()->subDays($days), now()->subDays($days), $this->measuredWindow($days, true)),
+            // counts are whole days from the daily totals). Null unless all
+            // of it was counted: against a part, everything looks like growth.
+            'totals_previous' => $oldest !== null && $oldest <= $previous->toDateTimeString()
+                ? $this->totals($previous, now()->subDays($days), $this->measuredWindow($days, true))
+                : null,
             'zero_result_total' => $this->typedSearches($since)->where('results', 0)->count(),
-            'daily' => $this->daily($since, $days),
+            'daily' => $oldest === null ? [] : $this->daily($since->max($this->countingSince($oldest))),
             'searches' => $this->searches($since),
             'at_home_searches' => $this->atHomeSearches($since),
             'zero_result_searches' => $this->zeroResultSearches($since),
@@ -136,8 +176,25 @@ class SiteAnalyticsReport
             'organizers' => $this->organizers($since),
             'view_sources' => $this->viewSources($since),
             'search_clicks' => $this->searchClicks($since),
-            'bots' => $this->bots($since),
+            'bots' => ['days' => $botDays] + $this->bots($this->since($botDays)),
         ];
+    }
+
+    /**
+     * The day (Y-m-d) of the oldest row the report can read, or null with
+     * none: a range that starts before it is not fully counted, and days
+     * before it are unknown, not zero.
+     */
+    public function countingSince(?string $oldest = null): ?string
+    {
+        $oldest ??= $this->oldestRow();
+
+        return $oldest === null ? null : substr($oldest, 0, 10);
+    }
+
+    private function oldestRow(): ?string
+    {
+        return DB::table('analytics_events')->where('bot', 0)->min('occurred_at');
     }
 
     private function rows($since, ?string $type = null, $until = null): Builder
@@ -278,10 +335,10 @@ class SiteAnalyticsReport
     }
 
     /**
-     * Per UTC day, every day in the range (zeros included): event views,
+     * Per UTC day from $since, every day (zeros included): event views,
      * searches and ticket clicks.
      */
-    private function daily($since, int $days): array
+    private function daily($since): array
     {
         $counts = $this->rows($since)
             ->whereIn('type', [Analytics::EVENT_VIEW, Analytics::PAGE_VIEW, Analytics::SEARCH, Analytics::TICKET_CLICK])
@@ -432,7 +489,7 @@ class SiteAnalyticsReport
 
         // A cold build waits behind any other report build (same lock as
         // handle()), so quick taps between ranges cannot stack up scans.
-        return Cache::get($key) ?? Cache::lock('analytics:report:building', 120)->block(30, $build);
+        return Cache::get($key) ?? Cache::lock('analytics:report:building', self::BUILD_LOCK_SECONDS)->block(20, $build);
     }
 
     private function since(int $days)

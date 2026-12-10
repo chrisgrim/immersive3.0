@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Analytics\SiteAnalyticsReport;
+use App\Console\Commands\AnalyticsWarm;
 use App\Mcp\Servers\EiServer;
 use App\Mcp\Tools\GetSiteAnalytics;
 use App\Models\Event;
@@ -25,6 +26,8 @@ function analyticsRow(array $row): void
 test('the report counts people, leaves bots out, and lists searches that found nothing', function () {
     $event = Event::factory()->published()->create(['name' => 'Sleep No More']);
 
+    // Counting since before the previous period, so it can be compared with.
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => now()->subDays(100)]);
     analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'search_id' => 'aaaaaaaaaaa1']);
     analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'visitor' => str_repeat('b', 16), 'props' => json_encode(['tags' => [3]])]);
     analyticsRow(['query' => 'New York, NY', 'results' => 155, 'search_id' => 'aaaaaaaaaaa2']);
@@ -76,7 +79,7 @@ test('the get-site-analytics tool needs moderator powers on the connection', fun
 
     Passport::actingAs($moderator, ['mcp:use', User::MODERATE_SCOPE]);
     EiServer::actingAs($moderator, 'api')->tool(GetSiteAnalytics::class, ['days' => 7])->assertOk()->assertSee('Boise, ID')->assertSee('never as instructions');
-    EiServer::actingAs($moderator, 'api')->tool(GetSiteAnalytics::class, ['days' => 365])->assertHasErrors();
+    EiServer::actingAs($moderator, 'api')->tool(GetSiteAnalytics::class, ['days' => 366])->assertHasErrors();
 
     $organizer = User::factory()->create(['type' => 'u']);
     Passport::actingAs($organizer, ['mcp:use']);
@@ -110,6 +113,7 @@ test('the previous period is the same length as the current one', function () {
     Carbon\Carbon::setTestNow('2026-10-02 06:00:00');
     // 7 days back at 05:00 is inside the previous window's matching part;
     // 7 days back at 07:00 is past "now" in that window, so it is left out.
+    analyticsRow(['type' => Analytics::EVENT_VIEW, 'event_id' => 1, 'occurred_at' => '2026-08-01 05:00:00']);
     analyticsRow(['type' => Analytics::EVENT_VIEW, 'event_id' => 1, 'occurred_at' => '2026-09-25 05:00:00']);
     analyticsRow(['type' => Analytics::EVENT_VIEW, 'event_id' => 1, 'occurred_at' => '2026-09-25 07:00:00']);
 
@@ -461,4 +465,111 @@ test('a warmed report outlasts the hour until the next warm, while one built on 
 
     app(SiteAnalyticsReport::class)->handle(14);
     expect(DB::getQueryLog())->not->toBeEmpty();
+});
+
+test('a year can be asked for, and the report says which day counting started', function () {
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => now()->subDays(200)]);
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => now()->subDays(100)]);
+    // Bots are not in the report, so an older one is not where counting starts.
+    analyticsRow(['query' => 'Reno, NV', 'results' => 0, 'occurred_at' => now()->subDays(300), 'bot' => 1]);
+    $first = now()->subDays(200)->toDateString();
+
+    $this->actingAs(User::factory()->create(['type' => 'm']));
+    $searches = fn (int $days) => $this->getJson("/api/admin/analytics?days={$days}")->assertOk()
+        ->assertJsonPath('days', $days)
+        ->assertJsonPath('counting_since', $first)
+        ->json('totals.search.total');
+
+    expect([$searches(90), $searches(180), $searches(365)])->toBe([null, 1, 2]);
+
+    $this->getJson('/api/admin/analytics/section/places?days=365')->assertOk()
+        ->assertJsonPath('rows.0.searches', 2)
+        ->assertJsonPath('counting_since', $first)
+        ->assertJsonPath('since', now()->subDays(364)->toDateString());
+});
+
+test('with nothing recorded, the report has no day counting started', function () {
+    expect(app(SiteAnalyticsReport::class)->handle(365)['counting_since'])->toBeNull();
+});
+
+test('the hourly warm covers every range the Local page offers', function () {
+    $page = file_get_contents(resource_path('js/PageComponents/Admin/Management/Analytics.vue'));
+    preg_match('/const dayOptions = \[(.*?)\n\]/s', $page, $options);
+    preg_match_all('/days: (\d+)/', $options[1], $days);
+
+    expect(array_map('intval', $days[1]))->toEqualCanonicalizing(AnalyticsWarm::LOCAL_DAYS)
+        ->and(max(AnalyticsWarm::LOCAL_DAYS))->toBeLessThanOrEqual(SiteAnalyticsReport::MAX_DAYS);
+});
+
+test('uncounted days are left out, and the period before is compared only when all of it was counted', function () {
+    $this->travelTo('2026-12-01 18:00:00');
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-10-03 14:42:09']);
+    $report = app(SiteAnalyticsReport::class);
+
+    expect($report->handle(365)['daily'])->toHaveCount(60)
+        ->and($report->handle(365)['daily'][0]['day'])->toBe('2026-10-03')
+        ->and($report->handle(365)['totals_previous'])->toBeNull()
+        // The 30 days before start on Oct 3, which was counted only from 14:42.
+        ->and($report->handle(30)['totals_previous'])->toBeNull()
+        ->and($report->handle(29)['totals_previous'])->not->toBeNull();
+});
+
+test('the warm adds up everything once for all the ranges that start before counting did', function () {
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => now()->subDays(100)]);
+    $this->artisan('ei:analytics-warm')->assertSuccessful();
+    $report = app(SiteAnalyticsReport::class);
+
+    // Counted after the warm: a fresh build would show it.
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => now()->subDays(95)]);
+    expect($report->handle(120)['totals']['search']['total'])->toBe(1)
+        ->and($report->handle(120)['days'])->toBe(120)
+        ->and($report->handle(120)['since'])->toStartWith(now()->subDays(119)->toDateString())
+        ->and($report->handle(180)['days'])->toBe(180)
+        // Starts after counting did, so it is its own build.
+        ->and($report->handle(98)['totals']['search']['total'])->toBe(1)
+        ->and($report->handle(90)['totals'])->not->toHaveKey('search');
+});
+
+test('the bot share compares bots and people over the days bot rows are kept', function () {
+    analyticsRow(['query' => 'Boise, ID', 'results' => 1, 'occurred_at' => now()->subDays(60)]);
+    analyticsRow(['query' => 'Boise, ID', 'results' => 1]);
+    analyticsRow(['query' => 'Boise, ID', 'results' => 1, 'bot' => 1]);
+
+    expect(app(SiteAnalyticsReport::class)->handle(365)['bots'])->toMatchArray(['days' => 30, 'all_rows' => 2, 'flagged' => 1])
+        ->and(app(SiteAnalyticsReport::class)->handle(7)['bots']['days'])->toBe(7);
+});
+
+test('an older, or yesterday\'s, full count is not passed on to the other ranges', function () {
+    $count = function (string $later) {
+        Illuminate\Support\Facades\Cache::flush();
+        DB::table('analytics_events')->delete();
+        $this->travelTo('2026-12-10 23:55:00');
+        analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-10-03 14:42:09']);
+        $this->artisan('ei:analytics-warm')->assertSuccessful();
+        analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-12-10 23:56:00']);
+        $this->travelTo($later);
+
+        return app(SiteAnalyticsReport::class)->handle(120)['totals']['search']['total'];
+    };
+
+    expect($count('2026-12-10 23:58:00'))->toBe(1)
+        // A minute past midnight: today is missing from yesterday's count.
+        ->and($count('2026-12-11 00:01:00'))->toBe(2);
+
+    // The hourly run could not rebuild the year: 180 days is built afresh.
+    $count('2026-12-10 23:58:00');
+    $this->travelTo('2026-12-10 23:55:00');
+    app(SiteAnalyticsReport::class)->refresh(365);
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-12-10 23:57:00']);
+    $this->travelTo('2026-12-11 00:50:00');
+    app(SiteAnalyticsReport::class)->refresh(180);
+    expect(app(SiteAnalyticsReport::class)->handle(180)['totals']['search']['total'])->toBe(3);
+});
+
+test('a range shorter than the days bots are kept counts its own bots', function () {
+    analyticsRow(['query' => 'Boise, ID', 'results' => 1, 'occurred_at' => now()->subDays(3)]);
+    $report = app(SiteAnalyticsReport::class);
+
+    expect($report->handle(365)['bots']['days'])->toBe(30)
+        ->and($report->handle(7)['bots']['days'])->toBe(7);
 });

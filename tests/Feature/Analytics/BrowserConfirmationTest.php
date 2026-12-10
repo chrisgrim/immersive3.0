@@ -414,6 +414,8 @@ test('measured counts compare whole days with the same number of whole days befo
     DB::table('analytics_events')->insert([
         ['type' => 'page_view', 'occurred_at' => now('UTC'), 'visitor' => str_repeat('a', 16), 'bot' => 0, 'js' => 1],
         ['type' => 'page_view', 'occurred_at' => now('UTC')->subDays(8), 'visitor' => str_repeat('b', 16), 'bot' => 0, 'js' => 1],
+        // Counting since before the previous period, so it is reported.
+        ['type' => 'page_view', 'occurred_at' => now('UTC')->subDays(100), 'visitor' => str_repeat('c', 16), 'bot' => 0, 'js' => 1],
     ]);
 
     $report = app(App\Actions\Analytics\SiteAnalyticsReport::class)->handle(7);
