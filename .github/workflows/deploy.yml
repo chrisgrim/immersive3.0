@@ -59,8 +59,8 @@ jobs:
       # new migrations with the code already there: a migration must not need
       # an app class or a package that arrives with this deploy. The migrate in
       # the post-deploy step stays, and finds nothing left to do.
-      # Before the views are cleared: a failed migration then stops the deploy
-      # with the site still whole.
+      # Before the code lands: a failed migration then stops the deploy with
+      # the site untouched.
       - name: Migrate before the code lands
         run: |
           DEPLOY_PATH="${{ steps.deploy-env.outputs.path }}"
@@ -68,11 +68,6 @@ jobs:
             -e "ssh -o StrictHostKeyChecking=no" \
             ./database/migrations/ ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:$DEPLOY_PATH/database/migrations/
           ssh -o StrictHostKeyChecking=no ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} "cd $DEPLOY_PATH && php artisan migrate --force"
-
-      - name: Clear server views folder (fix case sensitivity)
-        run: |
-          DEPLOY_PATH="${{ steps.deploy-env.outputs.path }}"
-          ssh -o StrictHostKeyChecking=no ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} "rm -rf $DEPLOY_PATH/resources/views"
 
       - name: Deploy to server
         run: |
@@ -84,13 +79,18 @@ jobs:
           # (totally dead). composer install in the post-deploy step still
           # updates vendor on success.
           # 'P' (protect) keeps the previous build's hashed JS/CSS chunks from
-          # being deleted by --delete. Clients still holding the old index.html
+          # being deleted by --delete-delay. Clients still holding the old index.html
           # (open tab / bfcache) lazy-import old chunk hashes; if those files are
           # gone they 404 and Vue throws "error loading dynamically imported
           # module". Keeping them lets in-flight sessions finish; fresh loads
           # always get the new manifest + new files. Old chunks are pruned in the
           # post-deploy step.
-          rsync -avz --delete \
+          #
+          # --delete-delay, not --delete: what is gone from the repo is removed
+          # only after the new files are in place, so a page never finds its
+          # template missing, even one renamed by case only. (This used to
+          # empty resources/views first, and pages failed until it was copied.)
+          rsync -avz --delete-delay \
             --filter='P public/build/assets/***' \
             --exclude='.git' \
             --exclude='node_modules' \
