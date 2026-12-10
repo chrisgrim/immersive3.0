@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\Analytics\Analytics;
+use App\Support\Analytics\ReportTotals;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -102,8 +103,65 @@ class AnalyticsRollup extends Command
             }
         }
 
-        return $failed ? self::FAILURE : self::SUCCESS;
+        return $this->fillReportTotals($oldest) && ! $failed ? self::SUCCESS : self::FAILURE;
     }
+
+    /**
+     * Days the admin report would read from the daily totals but whose own
+     * counts (ReportTotals) are not finished: the days before these were
+     * added, and any that missed both its nightly runs. A day whose raw rows
+     * are all still there is rebuilt whole; an older one gets just these
+     * counts, since they count people only, whose raw rows are kept longer.
+     */
+    private function fillReportTotals(CarbonImmutable $oldest): bool
+    {
+        $filled = true;
+
+        foreach (ReportTotals::missingDays() as $day) {
+            // Nothing totalled at all: untotalledDays() builds it whole, and
+            // must not take these few lines for a finished day.
+            if (! DB::table('analytics_daily')->where('day', $day->toDateString())->exists()) {
+                continue;
+            }
+
+            try {
+                if ($day->gte($oldest)) {
+                    $this->rollupDay($day);
+                } else {
+                    $this->nextReadsCommitted();
+                    DB::transaction(fn () => ReportTotals::write($day));
+                }
+                $this->line("Added the report's counts for {$day->toDateString()}.");
+            } catch (\Throwable $e) {
+                report($e);
+                $this->error("Could not add the report's counts for {$day->toDateString()}: {$e->getMessage()}");
+                $filled = false;
+            }
+        }
+
+        return $filled;
+    }
+
+    /**
+     * At MySQL's default REPEATABLE READ, INSERT ... SELECT share-locks
+     * every row it reads until the transaction ends: the flusher's inserts
+     * and any save of an event viewed that day would wait on the rollup.
+     * READ COMMITTED reads without locking. Applies to the next
+     * transaction only, and only when none is open (tests wrap one).
+     * Needs row-based binary logging: MySQL refuses INSERT ... SELECT at
+     * READ COMMITTED under statement logging, so then it keeps the default.
+     */
+    private function nextReadsCommitted(): void
+    {
+        $this->readCommitted ??= DB::getDriverName() === 'mysql'
+            && in_array(DB::scalar('SELECT IF(@@log_bin, @@binlog_format, \'OFF\')'), ['ROW', 'OFF'], true);
+
+        if ($this->readCommitted && DB::transactionLevel() === 0) {
+            DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        }
+    }
+
+    private ?bool $readCommitted = null;
 
     /**
      * Days before $before with raw rows but no daily totals: the days after
@@ -158,17 +216,6 @@ class AnalyticsRollup extends Command
     {
         $range = [$day->format('Y-m-d H:i:s'), $day->addDay()->format('Y-m-d H:i:s')];
 
-        // At MySQL's default REPEATABLE READ, INSERT ... SELECT share-locks
-        // every row it reads until the transaction ends: the flusher's inserts
-        // and any save of an event viewed that day would wait on the rollup.
-        // READ COMMITTED reads without locking. Applies to the next
-        // transaction only, and only when none is open (tests wrap one).
-        // Needs row-based binary logging: MySQL refuses INSERT ... SELECT at
-        // READ COMMITTED under statement logging, so then it keeps the default.
-        $readCommitted = DB::transactionLevel() === 0 && DB::getDriverName() === 'mysql'
-            && in_array(DB::scalar('SELECT IF(@@log_bin, @@binlog_format, \'OFF\')'), ['ROW', 'OFF'], true);
-        $nextReadsCommitted = fn () => $readCommitted && DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-
         // Browser-confirmed and engaged visitors only on a day the load
         // ping was on (its page views were asked for one); before that,
         // NULL, not 0. Neither column exists before the migration.
@@ -200,11 +247,11 @@ class AnalyticsRollup extends Command
                 // like the rest.
                 [$sql, $bindings] = Analytics::visitorFlagsQuery(...$range);
                 DB::statement('DROP TEMPORARY TABLE IF EXISTS '.self::FLAGS);
-                $nextReadsCommitted();
+                $this->nextReadsCommitted();
                 DB::statement('CREATE TEMPORARY TABLE '.self::FLAGS.' (KEY (visitor)) '.$sql, $bindings);
             }
 
-            $nextReadsCommitted();
+            $this->nextReadsCommitted();
             DB::transaction(function () use ($day, $range, $jsSeen) {
                 DB::table('analytics_daily')->where('day', $day->toDateString())->delete();
 
@@ -213,6 +260,7 @@ class AnalyticsRollup extends Command
                 }
 
                 $this->insertEdges($day, $range);
+                ReportTotals::write($day);
 
                 if ($jsSeen) {
                     DB::table('analytics_daily')->insert([
@@ -273,7 +321,7 @@ class AnalyticsRollup extends Command
      * JSON values come back binary, so 'café.com' and 'cafe.com' would group
      * apart and then collide in the case- and accent-insensitive primary key.
      */
-    private function keyed(string $expression): string
+    public static function keyed(string $expression): string
     {
         $collation = preg_replace('/[^a-z0-9_]/', '', (string) config('database.connections.mysql.collation', 'utf8mb4_0900_ai_ci'));
 
@@ -357,7 +405,7 @@ class AnalyticsRollup extends Command
 
     private function insert(CarbonImmutable $day, array $range, ?array $types, string $dim, string $key, ?string $where): void
     {
-        $key = $this->keyed($key);
+        $key = self::keyed($key);
         $flagsSql = $this->visitorFlags('e.visitor');
         $typeSql = $types === null ? '' : ' AND e.type IN ('.implode(',', array_fill(0, count($types), '?')).')';
         $whereSql = $where ? " AND ({$where})" : '';

@@ -21,16 +21,16 @@
              match the admin content area's padding (p-8). -->
         <div class="sticky top-0 z-20 -mx-8 px-8 py-[1.2rem] bg-white/95 backdrop-blur border-b border-[#EBEBEB] flex flex-wrap items-center justify-between gap-x-[1.2rem] gap-y-[0.8rem]">
             <p class="text-[1.3rem] font-semibold text-[#717171]">
-                <span :class="countingSince ? 'hidden md:inline' : ''">Last {{ report?.days ?? days }} days<template v-if="countingSince"> · </template></span><template v-if="countingSince">Counting since {{ longDay(countingSince) }}</template>
+                <span :class="countingSince ? 'hidden md:inline' : ''">{{ rangeText }}<template v-if="countingSince"> · </template></span><template v-if="countingSince">Counting since {{ longDay(countingSince) }}</template>
             </p>
-            <div class="inline-flex flex-wrap bg-[#F7F7F7] rounded-[2rem] p-[0.4rem]" role="group" aria-label="Date range">
+            <div class="flex flex-wrap w-full justify-between md:w-auto bg-[#F7F7F7] rounded-[2rem] p-[0.4rem]" role="group" aria-label="Date range">
                 <button
                     v-for="option in dayOptions"
                     :key="option.days"
                     type="button"
                     @click="load(option.days)"
                     :aria-pressed="days === option.days"
-                    :class="['px-[0.8rem] md:px-[1.6rem] py-[0.8rem] rounded-full text-[1.3rem] font-semibold whitespace-nowrap transition-colors',
+                    :class="['px-[0.4rem] md:px-[1.6rem] py-[0.8rem] rounded-full text-[1.2rem] md:text-[1.3rem] font-semibold whitespace-nowrap transition-colors',
                         days === option.days ? 'bg-white shadow-[0_2px_6px_rgba(0,0,0,0.06)] text-[#222222]' : 'text-[#717171] hover:text-[#222222]']"
                 >
                     <span class="md:hidden" aria-hidden="true">{{ option.short }}</span><span class="sr-only md:not-sr-only">{{ option.label }}</span>
@@ -284,7 +284,7 @@
                         :viewBox="`0 0 ${chart.width} ${chart.height}`"
                         class="w-full h-auto block"
                         role="img"
-                        :aria-label="`Event views per day for the last ${report.days} days`"
+                        :aria-label="`Event views per day: ${rangeText}`"
                         @mousemove="onChartMove"
                     >
                         <defs>
@@ -488,6 +488,7 @@ const dayOptions = [
     { days: 30, label: '30 days', short: '30d' },
     { days: 90, label: '90 days', short: '90d' },
     { days: 180, label: '180 days', short: '180d' },
+    { days: 'ytd', label: 'Year to date', short: 'YTD' },
     { days: 365, label: '1 year', short: '1y' },
 ]
 const days = ref(30)
@@ -541,7 +542,7 @@ const onPopState = () => {
 // The dashboard's report is loaded only while the dashboard is shown, and
 // again if the range was changed on a section page meanwhile.
 const showDashboard = () => {
-    if (!section.value && report.value?.days !== days.value) load()
+    if (!section.value && (report.value?.range ?? report.value?.days) !== days.value) load()
 }
 
 const imageUrl = import.meta.env.VITE_IMAGE_URL
@@ -577,6 +578,14 @@ const ctr = (key) => {
     return views ? total('ticket_click', 'total', key) / views : null
 }
 
+// The range on screen: "Last 30 days", or for the year to date the January 1
+// the numbers start from.
+const rangeText = computed(() => {
+    if (report.value?.range === 'ytd') return `Since ${longDay(report.value.since.slice(0, 10))}`
+    const shown = report.value?.days ?? days.value
+    return shown === 'ytd' ? 'Year to date' : `Last ${shown} days`
+})
+
 // The first day counted, when the range reaches back before it (else null).
 const countingSince = computed(() => {
     const first = report.value?.counting_since
@@ -585,7 +594,7 @@ const countingSince = computed(() => {
 
 // The same span just before, sent only when all of it was counted.
 const previousCounted = computed(() => !!report.value?.totals_previous)
-const beforeNote = (count) => (previousCounted.value ? `vs ${count.toLocaleString()} the ${report.value.days} days before` : 'No full period before to compare with')
+const beforeNote = (count) => (previousCounted.value ? `vs ${count.toLocaleString()} the ${report.value.days === 1 ? 'day' : `${report.value.days} days`} before` : 'No full period before to compare with')
 
 const unmetTotal = computed(() => report.value?.zero_result_total ?? 0)
 

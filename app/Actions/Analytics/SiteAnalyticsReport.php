@@ -9,7 +9,9 @@ use App\Models\Events\RemoteLocation;
 use App\Models\Genre;
 use App\Models\Organizer;
 use App\Support\Analytics\Analytics;
+use App\Support\Analytics\ReportTotals;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -23,22 +25,18 @@ use Illuminate\Support\Facades\DB;
  * started from, so counting it would turn one Los Angeles search and twenty
  * drags out to sea into 21 Los Angeles searches, most "found nothing".
  *
- * Cached for 10 minutes per range, and built by one request at a time
- * (MAX_DAYS says why): the server has few PHP workers.
+ * The parts that add up by day are read from the daily totals (ReportTotals);
+ * the search lists still read the raw rows, a small share of them. Cached
+ * for 10 minutes per range, and built by one request at a time: the server
+ * has few PHP workers.
  */
 class SiteAnalyticsReport
 {
-    /** A listing's page: at its own address, or a run's under its show. */
-    private const EVENT_PAGES_SQL = "('events.show', 'events.instance')";
+    /** The longest range: a leap year to date. Raw rows are kept 395 days. */
+    public const MAX_DAYS = 366;
 
-    /**
-     * The longest range the page offers. Every count reads the raw rows, so
-     * a build slows as history grows: 35 s for the 69 days prod held on
-     * 2026-12-10 (430k rows of people). Move the long ranges to the daily
-     * totals (analytics_daily) by early 2027, before a build someone waits
-     * for outlasts nginx's 60 s.
-     */
-    public const MAX_DAYS = 365;
+    /** The range that starts on January 1 (UTC), beside the numbers of days. */
+    public const YEAR_TO_DATE = 'ytd';
 
     /** How long one build may hold the lock before another may start. */
     private const BUILD_LOCK_SECONDS = 300;
@@ -50,7 +48,7 @@ class SiteAnalyticsReport
         ELSE COALESCE(rl.name, CONCAT('Type ', ".self::REMOTE.')) END';
 
     /** Bump when the report's shape changes (see handle()). */
-    private const VERSION = 18;
+    private const VERSION = 19;
 
     /**
      * How long a report built by ei:analytics-warm is kept. It rebuilds the
@@ -79,79 +77,69 @@ class SiteAnalyticsReport
         'price' => "JSON_CONTAINS_PATH(COALESCE(analytics_events.props, '{}'), 'one', '$.priceMin', '$.priceMax')",
     ];
 
-    public function handle(int $days = 30): array
+    /** How many days a range covers, today included: a number, or YEAR_TO_DATE. */
+    public function days(int|string $range): int
     {
-        $days = max(1, min(self::MAX_DAYS, $days));
+        return max(1, min(self::MAX_DAYS, $range === self::YEAR_TO_DATE ? now('UTC')->dayOfYear : (int) $range));
+    }
 
-        $key = $this->reportKey($days);
+    /** @param int|string $range a number of days, or YEAR_TO_DATE */
+    public function handle(int|string $range = 30): array
+    {
+        $range = $this->range($range);
+        $key = $this->reportKey($range);
 
         // One build at a time: a second request waits for the first (up to
-        // 20s, so the wait plus a build fits nginx's 60s) and then reads its cached result instead of starting another.
+        // 20s, so the wait plus a build fits nginx's 60s) and then reads its
+        // cached result instead of starting another.
         // Throws LockTimeoutException if that is not enough; callers answer
         // "still building, try again" (AdminAnalyticsController, the MCP tool).
         // A cached report is answered at once, without waiting on the lock
         // (section pages hold it too while they build).
-        return Cache::get($key) ?? Cache::lock('analytics:report:building', self::BUILD_LOCK_SECONDS)->block(20, fn () => Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), fn () => $this->fresh($days)));
+        return Cache::get($key) ?? Cache::lock('analytics:report:building', self::BUILD_LOCK_SECONDS)->block(20, fn () => Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), fn () => $this->build($range)));
     }
 
     /**
      * Builds the report afresh and caches it (ei:analytics-warm), so the
      * admin page never waits on a cold build. Holds the same lock as handle().
      */
-    public function refresh(int $days): void
+    public function refresh(int|string $range): void
     {
-        $days = max(1, min(self::MAX_DAYS, $days));
+        $range = $this->range($range);
 
         // Nobody is waiting on a page here, so it can outwait a long build.
-        Cache::lock('analytics:report:building', self::BUILD_LOCK_SECONDS)->block(90, fn () => Cache::put($this->reportKey($days), $this->fresh($days), now()->addMinutes(self::WARM_MINUTES)));
+        Cache::lock('analytics:report:building', self::BUILD_LOCK_SECONDS)->block(90, fn () => Cache::put($this->reportKey($range), $this->build($range), now()->addMinutes(self::WARM_MINUTES)));
     }
 
     /**
      * Versioned: a report cached by older code (a different shape) must not
      * be served to newer code right after a deploy.
      */
-    private function reportKey(int $days): string
+    private function reportKey(int|string $range): string
     {
-        return 'analytics:report:'.self::VERSION.":{$days}";
+        return 'analytics:report:'.self::VERSION.":{$range}";
     }
 
-    /**
-     * A range that starts before counting did holds everything there is, the
-     * same as the longest range: answered from that one when it was just
-     * built (the warm builds it first), instead of adding up the same rows
-     * again. Only today's and no older than CACHE_MINUTES, so a copy is
-     * never staler than a report built on request; and not for a range
-     * shorter than the days its bots cover.
-     */
-    private function fresh(int $days): array
+    /** YEAR_TO_DATE keeps its name (its length changes daily); a number is kept within bounds. */
+    private function range(int|string $range): int|string
     {
-        $longest = $days < self::MAX_DAYS ? Cache::get($this->reportKey(self::MAX_DAYS)) : null;
-
-        if ($longest !== null
-            && $longest['counting_since'] > $this->since($days)->toDateString()
-            && $longest['since'] === $this->since(self::MAX_DAYS)->toIso8601String()
-            && now()->subMinutes(self::CACHE_MINUTES)->lte($longest['built_at'])
-            && $days >= $longest['bots']['days']) {
-            return array_merge($longest, ['days' => $days, 'since' => $this->since($days)->toIso8601String()]);
-        }
-
-        return $this->build($days);
+        return $range === self::YEAR_TO_DATE ? $range : $this->days($range);
     }
 
-    private function build(int $days): array
+    private function build(int|string $range): array
     {
+        $days = $this->days($range);
         // Whole UTC days: today and the $days - 1 before it.
         $since = $this->since($days);
         $previous = $since->copy()->subDays($days);
-        $builtAt = now()->toIso8601String();
         $oldest = $this->oldestRow();
         // Bot rows are kept only this long, so a longer range would set a
         // month of bots against months of people.
         $botDays = min($days, max(7, (int) config('analytics.bot_raw_days', 30)));
 
         return [
+            'range' => $range,
             'days' => $days,
-            'built_at' => $builtAt,
             'since' => $since->toIso8601String(),
             'counting_since' => $this->countingSince($oldest),
             'totals' => $this->totals($since, null, $this->measuredWindow($days)),
@@ -239,40 +227,23 @@ class SiteAnalyticsReport
     }
 
     /**
-     * A view of an event page: an event_view row (before page views were
-     * recorded), or a page_view of a listing's page (since; RecordPageView).
-     */
-    private function eventViewSql(): string
-    {
-        return "(analytics_events.type = '".Analytics::EVENT_VIEW."' OR (analytics_events.type = '".Analytics::PAGE_VIEW."' AND analytics_events.page IN ".self::EVENT_PAGES_SQL.'))';
-    }
-
-    /**
      * Per type (map pans apart, as map_search): how many and by how many
-     * different visitors, from the raw rows. 'people' is everyone the server
-     * saw do anything, with beside it the browser-confirmed and engaged
-     * visits (see measured()).
+     * different visitors. 'people' is everyone the server saw do anything,
+     * with beside it the browser-confirmed and engaged visits (see
+     * measured()).
      */
     private function totals($since, $until, array $window): array
     {
-        $totals = $this->rows($since, null, $until)
-            ->selectRaw("CASE WHEN analytics_events.type = ? AND analytics_events.source = 'map' THEN 'map_search'
-                    WHEN analytics_events.type = ? AND analytics_events.page IN ".self::EVENT_PAGES_SQL.' THEN ? ELSE analytics_events.type END AS kind,
-                COUNT(*) AS total, COUNT(DISTINCT analytics_events.visitor) AS visitors', [Analytics::SEARCH, Analytics::PAGE_VIEW, Analytics::EVENT_VIEW])
-            // People: visitors of rows the server saw (a late beacon is not
-            // a visitor-day of its own).
-            ->selectRaw("COUNT(DISTINCT IF(analytics_events.type IN ('".implode("', '", Analytics::SERVER_TYPES)."'), analytics_events.visitor, NULL)) AS people")
-            // The rollup line (kind NULL) counts each visitor once overall.
-            ->groupByRaw('kind WITH ROLLUP')
-            ->get()
-            ->mapWithKeys(fn ($row) => [$row->kind ?? 'people' => [
-                'total' => (int) $row->total,
-                'visitors' => (int) ($row->kind === null ? $row->people : $row->visitors),
-            ]])
+        $totals = ReportTotals::read('kind', $since, $until)
+            ->map(fn ($row) => ['total' => $row->hits, 'visitors' => $row->visitors])
             ->all();
 
-        if (isset($totals['people'])) {
-            $totals['people'] += $this->measured('all', $window)[''] ?? $this->unmeasured();
+        if ($totals !== []) {
+            $totals['people'] = [
+                'total' => array_sum(array_column($totals, 'total')),
+                // Each visitor once, whatever they did.
+                'visitors' => ReportTotals::read('people', $since, $until)->get('')?->visitors ?? 0,
+            ] + ($this->measured('all', $window)[''] ?? $this->unmeasured());
         }
 
         return $totals;
@@ -340,18 +311,11 @@ class SiteAnalyticsReport
      */
     private function daily($since): array
     {
-        $counts = $this->rows($since)
-            ->whereIn('type', [Analytics::EVENT_VIEW, Analytics::PAGE_VIEW, Analytics::SEARCH, Analytics::TICKET_CLICK])
-            ->whereRaw("(type <> ? OR source = 'list')", [Analytics::SEARCH])
-            ->whereRaw('(type <> ? OR page IN '.self::EVENT_PAGES_SQL.')', [Analytics::PAGE_VIEW])
-            ->selectRaw('DATE(occurred_at) AS day, IF(type = ?, ?, type) AS kind, COUNT(*) AS total', [Analytics::PAGE_VIEW, Analytics::EVENT_VIEW])
-            ->groupBy('day', 'kind')
-            ->get()
-            ->groupBy('day');
+        $counts = ReportTotals::readDays('kind', $since);
 
         $series = [];
         for ($day = $since->copy()->startOfDay(); $day->lte(now()); $day->addDay()) {
-            $rows = $counts->get($day->toDateString(), collect())->pluck('total', 'kind');
+            $rows = $counts->get($day->toDateString(), []);
             $series[] = [
                 'day' => $day->toDateString(),
                 'event_views' => (int) ($rows[Analytics::EVENT_VIEW] ?? 0),
@@ -648,19 +612,14 @@ class SiteAnalyticsReport
     /** The most viewed events, with their ticket clicks and click-through. */
     private function events($since, ?array $onlyIds = null, int $limit = self::LIMIT): array
     {
+        $counted = $this->eventCounts($since, $onlyIds);
+
         // The top by views, by ticket clicks and by click-through (10+
         // views), merged: the page sorts by any of the three, and each must
         // see its own leaders, not a re-sort of the most viewed.
-        $base = fn () => $this->rows($since)
-            ->whereRaw("({$this->eventViewSql()} OR analytics_events.type = ?)", [Analytics::TICKET_CLICK])
-            ->when($onlyIds !== null, fn ($query) => $query->whereIn('event_id', $onlyIds), fn ($query) => $query->whereNotNull('event_id'))
-            ->selectRaw("event_id, SUM({$this->eventViewSql()}) AS views, SUM(type = ?) AS ticket_clicks", [Analytics::TICKET_CLICK])
-            ->groupBy('event_id')
-            ->limit($limit);
-
-        $counts = $base()->orderByDesc('views')->get()
-            ->concat($base()->orderByDesc('ticket_clicks')->having('ticket_clicks', '>', 0)->get())
-            ->concat($base()->having('views', '>=', 10)->orderByRaw('ticket_clicks / views DESC')->get())
+        $counts = $counted->sortByDesc('views')->take($limit)
+            ->concat($counted->where('ticket_clicks', '>', 0)->sortByDesc('ticket_clicks')->take($limit))
+            ->concat($counted->where('views', '>=', 10)->sortByDesc(fn ($row) => $row->ticket_clicks / $row->views)->take($limit))
             ->unique('event_id')
             ->sortByDesc('views')
             ->values();
@@ -686,58 +645,66 @@ class SiteAnalyticsReport
     }
 
     /**
+     * Views and ticket clicks per event: from the daily totals' 'event'
+     * lines (views of any page about the event, only its own pages today)
+     * and the raw rows of the days not totalled yet; for a search, which
+     * names its events, from the raw rows by event alone.
+     */
+    private function eventCounts($since, ?array $onlyIds): Collection
+    {
+        $from = $onlyIds === null ? ReportTotals::rawFrom($since) : $since;
+        $views = "type IN ('".Analytics::PAGE_VIEW."', '".Analytics::EVENT_VIEW."')";
+
+        $raw = $this->rows($from)
+            ->whereRaw("({$views} OR type = ?)", [Analytics::TICKET_CLICK])
+            ->when($onlyIds !== null, fn ($query) => $query->whereIn('event_id', $onlyIds), fn ($query) => $query->whereNotNull('event_id'))
+            ->selectRaw("event_id, SUM({$views}) AS views, SUM(type = ?) AS ticket_clicks", [Analytics::TICKET_CLICK])
+            ->groupBy('event_id');
+
+        $daily = DB::table('analytics_daily')
+            ->where('dim', 'event')->whereIn('type', [AnalyticsRollup::VIEW, Analytics::TICKET_CLICK])->where('bot', 0)
+            ->where('day', '>=', $since->toDateString())->where('day', '<', $from->toDateString())
+            ->selectRaw('CAST(`key` AS UNSIGNED) AS event_id, SUM(IF(type = ?, hits, 0)) AS views, SUM(IF(type = ?, hits, 0)) AS ticket_clicks', [AnalyticsRollup::VIEW, Analytics::TICKET_CLICK])
+            ->groupBy('key');
+
+        return DB::query()->fromSub($raw->unionAll($daily), 'counted')
+            ->selectRaw('event_id, SUM(views) AS views, SUM(ticket_clicks) AS ticket_clicks')
+            ->groupBy('event_id')
+            ->orderBy('event_id')
+            ->get()
+            ->map(fn ($row) => (object) ['event_id' => (int) $row->event_id, 'views' => (int) $row->views, 'ticket_clicks' => (int) $row->ticket_clicks]);
+    }
+
+    /**
      * The organizer pages people open most (page views, so only while the
      * page_views capture is on), with each organizer's name and address.
      */
     private function organizers($since, int $limit = self::LIMIT): array
     {
-        $counts = $this->rows($since, Analytics::PAGE_VIEW)
-            ->where('page', 'organizers.show')
-            ->whereNotNull('organizer_id')
-            ->selectRaw('organizer_id, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors')
-            ->groupBy('organizer_id')
-            ->orderByDesc('views')
-            ->limit($limit)
-            ->get();
+        $counts = ReportTotals::read('organizer', $since)->take($limit);
 
         $organizers = Organizer::withoutGlobalScopes()
-            ->whereIn('id', $counts->pluck('organizer_id'))
+            ->whereIn('id', $counts->keys())
             ->get(['id', 'name', 'slug', 'thumbImagePath'])
             ->keyBy('id');
 
-        return $counts->map(fn ($row) => [
-            'organizer_id' => (int) $row->organizer_id,
-            'name' => $organizers[$row->organizer_id]->name ?? null,
-            'slug' => $organizers[$row->organizer_id]->slug ?? null,
-            'thumb' => $organizers[$row->organizer_id]->thumbImagePath ?? null,
-            'views' => (int) $row->views,
-            'visitors' => (int) $row->visitors,
-        ])->all();
+        return $counts->map(fn ($row, $id) => [
+            'organizer_id' => (int) $id,
+            'name' => $organizers[$id]->name ?? null,
+            'slug' => $organizers[$id]->slug ?? null,
+            'thumb' => $organizers[$id]->thumbImagePath ?? null,
+            'views' => $row->hits,
+            'visitors' => $row->visitors,
+        ])->values()->all();
     }
 
     /** Where event page views came from (Analytics::referrer), and the top outside sites. */
     private function viewSources($since, int $limit = self::LIMIT): array
     {
-        $sources = $this->rows($since)->whereRaw($this->eventViewSql())
-            ->selectRaw('source, COUNT(*) AS views')
-            ->groupBy('source')
-            ->orderByDesc('views')
-            ->pluck('views', 'source')
-            ->map(fn ($views) => (int) $views)
-            ->all();
-
-        $sites = $this->rows($since)->whereRaw($this->eventViewSql())
-            ->whereNotNull('props')
-            ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(props, '$.ref')) AS site, COUNT(*) AS views")
-            ->groupBy('site')
-            ->havingRaw('site IS NOT NULL')
-            ->orderByDesc('views')
-            ->limit($limit)
-            ->pluck('views', 'site')
-            ->map(fn ($views) => (int) $views)
-            ->all();
-
-        return ['by_kind' => $sources, 'outside_sites' => $sites];
+        return [
+            'by_kind' => ReportTotals::read('source', $since)->map->hits->all(),
+            'outside_sites' => ReportTotals::read('ref', $since)->take($limit)->map->hits->all(),
+        ];
     }
 
     /** How often a search leads to a result click, and where in the list the clicks land. */
@@ -766,8 +733,8 @@ class SiteAnalyticsReport
     }
 
     /**
-     * Visitors by country (raw rows the server saw: a beacon alone is not a
-     * visit from anywhere), and from the daily totals, visits on measured
+     * Visitors by country (of rows the server saw: a beacon alone is not a
+     * visit from anywhere), and visits on measured
      * days and how many were browser confirmed (null when nothing was
      * measured; see measured()). Once measuring has begun the dashboard
      * shows visits on measured days, so the top countries are the top by
@@ -804,17 +771,12 @@ class SiteAnalyticsReport
     private function visitorsBy(string $column, $since, int $days, int $limit): array
     {
         $measured = $this->measured($column, $this->measuredWindow($days));
-        $rows = $this->rows($since)
-            ->whereNotNull("analytics_events.{$column}")
-            ->selectRaw("analytics_events.{$column} AS value, COUNT(DISTINCT IF(analytics_events.type IN ('".implode("', '", Analytics::SERVER_TYPES)."'), analytics_events.visitor, NULL)) AS visitors")
-            ->groupBy("analytics_events.{$column}")
-            ->havingRaw('visitors > 0')
-            ->get()
-            ->map(fn ($row) => [
-                'value' => $row->value,
-                'visitors' => (int) $row->visitors,
-                'visitors_on_measured_days' => $measured === [] ? null : ($measured[$row->value]['visitors_on_measured_days'] ?? 0),
-                'confirmed' => $measured === [] ? null : ($measured[$row->value]['confirmed_visitors'] ?? 0),
+        $rows = ReportTotals::read($column, $since)
+            ->map(fn ($row, $value) => [
+                'value' => $value,
+                'visitors' => $row->visitors,
+                'visitors_on_measured_days' => $measured === [] ? null : ($measured[$value]['visitors_on_measured_days'] ?? 0),
+                'confirmed' => $measured === [] ? null : ($measured[$value]['confirmed_visitors'] ?? 0),
             ]);
 
         return $rows

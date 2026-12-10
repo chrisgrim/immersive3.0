@@ -135,8 +135,5 @@ test('a page view of a run counts as an event view in the report', function () {
     $insert('events.show');
     $insert('projects.show');
 
-    $report = app(App\Actions\Analytics\SiteAnalyticsReport::class);
-    $sql = new ReflectionMethod($report, 'eventViewSql');
-
-    expect(DB::table('analytics_events')->whereRaw($sql->invoke($report))->count())->toBe(2);
+    expect(App\Support\Analytics\ReportTotals::read('kind', now()->subDays(6)->startOfDay())->get('event_view')?->hits)->toBe(2);
 });

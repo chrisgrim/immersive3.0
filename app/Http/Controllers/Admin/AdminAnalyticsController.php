@@ -11,11 +11,13 @@ use Illuminate\Http\Request;
 
 class AdminAnalyticsController extends Controller
 {
-    /** The admin Analytics page's data: the last `days` (default 30). */
+    /** The admin Analytics page's data: the last `days` (default 30), or days=ytd for January 1 until now. */
     public function index(Request $request, SiteAnalyticsReport $report)
     {
+        $days = $request->input('days', 30);
+
         try {
-            return response()->json($report->handle((int) $request->input('days', 30)));
+            return response()->json($report->handle($days === SiteAnalyticsReport::YEAR_TO_DATE ? $days : (int) $days));
         } catch (LockTimeoutException) {
             return response()->json(['message' => 'The report is still being built. Try again in a minute.'], 503);
         }
@@ -28,6 +30,7 @@ class AdminAnalyticsController extends Controller
      */
     public function find(Request $request, SiteAnalyticsReport $report)
     {
+        $this->resolveYearToDate($request, $report);
         $validated = $request->validate([
             'kind' => 'required|in:events,places,unmet',
             'q' => 'required|string|min:2|max:100',
@@ -46,6 +49,9 @@ class AdminAnalyticsController extends Controller
     public function section(Request $request, SiteAnalyticsReport $report, SearchConsoleReport $google, string $name)
     {
         abort_unless(in_array($name, ['places', 'unmet', 'at_home', 'events', 'sources', 'countries', 'google_queries', 'google_pages'], true), 404);
+        if (! str_starts_with($name, 'google_')) {
+            $this->resolveYearToDate($request, $report);
+        }
         $max = str_starts_with($name, 'google_') ? SearchConsoleReport::MAX_DAYS : SiteAnalyticsReport::MAX_DAYS;
         $validated = $request->validate(['days' => 'nullable|integer|min:1|max:'.$max]);
         $days = (int) ($validated['days'] ?? 30);
@@ -73,6 +79,14 @@ class AdminAnalyticsController extends Controller
             ]);
         } catch (LockTimeoutException) {
             return response()->json(['message' => 'The report is still being built. Try again in a minute.'], 503);
+        }
+    }
+
+    /** days=ytd as its number of days, for the lists and search boxes. */
+    private function resolveYearToDate(Request $request, SiteAnalyticsReport $report): void
+    {
+        if ($request->input('days') === SiteAnalyticsReport::YEAR_TO_DATE) {
+            $request->merge(['days' => $report->days(SiteAnalyticsReport::YEAR_TO_DATE)]);
         }
     }
 

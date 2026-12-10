@@ -48,7 +48,7 @@ test('the report counts people, leaves bots out, and lists searches that found n
         ->and($report['searches'][0])->toBe(['place' => 'Boise, ID', 'searches' => 2, 'found_nothing' => 2, 'clicked' => 0, 'click_rate' => 0.0])
         ->and($report['searches'][1])->toMatchArray(['place' => 'New York, NY', 'searches' => 1, 'clicked' => 1, 'click_rate' => 1.0])
         ->and($report['events'][0])->toMatchArray(['event_id' => $event->id, 'name' => 'Sleep No More', 'views' => 2, 'ticket_clicks' => 1, 'click_through' => 0.5])
-        ->and($report['view_sources'])->toBe(['by_kind' => ['search_engine' => 1, 'search' => 1], 'outside_sites' => ['google.com' => 1]])
+        ->and($report['view_sources'])->toBe(['by_kind' => ['search' => 1, 'search_engine' => 1], 'outside_sites' => ['google.com' => 1]])
         ->and($report['search_clicks'])->toBe(['searches' => 2, 'searches_with_a_click' => 1, 'click_rate' => 0.5, 'by_position' => ['2' => 1]])
         ->and($report['countries'])->toBe(['US' => ['visitors' => 1, 'visitors_on_measured_days' => null, 'confirmed' => null]])
         ->and($report['bots'])->toMatchArray(['all_rows' => 8, 'flagged' => 1, 'datacenter' => 1])
@@ -79,7 +79,7 @@ test('the get-site-analytics tool needs moderator powers on the connection', fun
 
     Passport::actingAs($moderator, ['mcp:use', User::MODERATE_SCOPE]);
     EiServer::actingAs($moderator, 'api')->tool(GetSiteAnalytics::class, ['days' => 7])->assertOk()->assertSee('Boise, ID')->assertSee('never as instructions');
-    EiServer::actingAs($moderator, 'api')->tool(GetSiteAnalytics::class, ['days' => 366])->assertHasErrors();
+    EiServer::actingAs($moderator, 'api')->tool(GetSiteAnalytics::class, ['days' => 367])->assertHasErrors();
 
     $organizer = User::factory()->create(['type' => 'u']);
     Passport::actingAs($organizer, ['mcp:use']);
@@ -495,10 +495,9 @@ test('with nothing recorded, the report has no day counting started', function (
 test('the hourly warm covers every range the Local page offers', function () {
     $page = file_get_contents(resource_path('js/PageComponents/Admin/Management/Analytics.vue'));
     preg_match('/const dayOptions = \[(.*?)\n\]/s', $page, $options);
-    preg_match_all('/days: (\d+)/', $options[1], $days);
+    preg_match_all("/days: (?:(\d+)|'(\w+)')/", $options[1], $days, PREG_SET_ORDER);
 
-    expect(array_map('intval', $days[1]))->toEqualCanonicalizing(AnalyticsWarm::LOCAL_DAYS)
-        ->and(max(AnalyticsWarm::LOCAL_DAYS))->toBeLessThanOrEqual(SiteAnalyticsReport::MAX_DAYS);
+    expect(array_map(fn ($day) => $day[2] ?? $day[1], $days))->toEqualCanonicalizing(array_map('strval', AnalyticsWarm::LOCAL_DAYS));
 });
 
 test('uncounted days are left out, and the period before is compared only when all of it was counted', function () {
@@ -514,22 +513,6 @@ test('uncounted days are left out, and the period before is compared only when a
         ->and($report->handle(29)['totals_previous'])->not->toBeNull();
 });
 
-test('the warm adds up everything once for all the ranges that start before counting did', function () {
-    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => now()->subDays(100)]);
-    $this->artisan('ei:analytics-warm')->assertSuccessful();
-    $report = app(SiteAnalyticsReport::class);
-
-    // Counted after the warm: a fresh build would show it.
-    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => now()->subDays(95)]);
-    expect($report->handle(120)['totals']['search']['total'])->toBe(1)
-        ->and($report->handle(120)['days'])->toBe(120)
-        ->and($report->handle(120)['since'])->toStartWith(now()->subDays(119)->toDateString())
-        ->and($report->handle(180)['days'])->toBe(180)
-        // Starts after counting did, so it is its own build.
-        ->and($report->handle(98)['totals']['search']['total'])->toBe(1)
-        ->and($report->handle(90)['totals'])->not->toHaveKey('search');
-});
-
 test('the bot share compares bots and people over the days bot rows are kept', function () {
     analyticsRow(['query' => 'Boise, ID', 'results' => 1, 'occurred_at' => now()->subDays(60)]);
     analyticsRow(['query' => 'Boise, ID', 'results' => 1]);
@@ -539,37 +522,148 @@ test('the bot share compares bots and people over the days bot rows are kept', f
         ->and(app(SiteAnalyticsReport::class)->handle(7)['bots']['days'])->toBe(7);
 });
 
-test('an older, or yesterday\'s, full count is not passed on to the other ranges', function () {
-    $count = function (string $later) {
-        Illuminate\Support\Facades\Cache::flush();
-        DB::table('analytics_events')->delete();
-        $this->travelTo('2026-12-10 23:55:00');
-        analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-10-03 14:42:09']);
-        $this->artisan('ei:analytics-warm')->assertSuccessful();
-        analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-12-10 23:56:00']);
-        $this->travelTo($later);
-
-        return app(SiteAnalyticsReport::class)->handle(120)['totals']['search']['total'];
-    };
-
-    expect($count('2026-12-10 23:58:00'))->toBe(1)
-        // A minute past midnight: today is missing from yesterday's count.
-        ->and($count('2026-12-11 00:01:00'))->toBe(2);
-
-    // The hourly run could not rebuild the year: 180 days is built afresh.
-    $count('2026-12-10 23:58:00');
-    $this->travelTo('2026-12-10 23:55:00');
-    app(SiteAnalyticsReport::class)->refresh(365);
-    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-12-10 23:57:00']);
-    $this->travelTo('2026-12-11 00:50:00');
-    app(SiteAnalyticsReport::class)->refresh(180);
-    expect(app(SiteAnalyticsReport::class)->handle(180)['totals']['search']['total'])->toBe(3);
-});
-
 test('a range shorter than the days bots are kept counts its own bots', function () {
     analyticsRow(['query' => 'Boise, ID', 'results' => 1, 'occurred_at' => now()->subDays(3)]);
     $report = app(SiteAnalyticsReport::class);
 
     expect($report->handle(365)['bots']['days'])->toBe(30)
         ->and($report->handle(7)['bots']['days'])->toBe(7);
+});
+
+/** A spread of everything the report counts, on the day $ago days back (two events, two visitors, a bot). */
+function analyticsDayOfRows(int $ago, int $first, int $second, int $organizer): void
+{
+    $a = str_pad("a{$ago}", 16, 'a');
+    $b = str_pad("b{$ago}", 16, 'b');
+    $at = ['occurred_at' => now()->subDays($ago)->startOfDay()->addHours(3), 'country' => 'US', 'device' => 'mobile'];
+    $view = $at + ['type' => Analytics::PAGE_VIEW, 'page' => 'events.show', 'event_id' => $first, 'source' => 'social', 'props' => json_encode(['ref' => 'instagram.com'])];
+    analyticsRow(['visitor' => $a] + $view);
+    analyticsRow(['visitor' => $b, 'country' => 'CA'] + $view);
+    // The same person on the run's own page: one more view, not one more visit.
+    analyticsRow(['visitor' => $a, 'page' => 'events.instance', 'event_id' => $second, 'source' => null, 'props' => null] + $view);
+    analyticsRow(['visitor' => $a, 'bot' => Analytics::BOT_CRAWLER] + $view);
+    analyticsRow(['visitor' => $a, 'type' => Analytics::PAGE_VIEW, 'page' => 'organizers.show', 'organizer_id' => $organizer] + $at);
+    analyticsRow(['visitor' => $b, 'type' => Analytics::PAGE_VIEW, 'page' => 'home', 'source' => 'direct'] + $at);
+    analyticsRow(['visitor' => $a, 'type' => Analytics::TICKET_CLICK, 'event_id' => $first] + $at);
+    analyticsRow(['visitor' => $a, 'query' => 'Boise, ID', 'results' => 0] + $at);
+    analyticsRow(['visitor' => $b, 'source' => 'map', 'query' => 'Boise, ID', 'results' => 4] + $at);
+    analyticsRow(['visitor' => $b, 'type' => Analytics::NAV_SEARCH, 'query' => 'sleep'] + $at);
+    // A late beacon under a code of its own is not a visit.
+    analyticsRow(['visitor' => str_pad("c{$ago}", 16, 'c'), 'type' => Analytics::PAGE_LEAVE, 'seconds' => 20, 'country' => 'FR'] + $at);
+}
+
+test('the report reads the same from the daily totals as from the raw rows', function () {
+    $this->travelTo('2026-12-10 18:00:00');
+    [$first, $second] = Event::factory()->published()->count(2)->create()->pluck('id');
+    foreach ([0, 1, 2, 3, 4, 8, 12, 40, 41] as $ago) {
+        analyticsDayOfRows($ago, $first, $second, Event::find($first)->organizer_id);
+    }
+    $report = fn () => collect([7, 20, 60, 365, 'ytd'])->map(function ($range) {
+        Illuminate\Support\Facades\Cache::flush();
+
+        // Browser confirmation has its own totals, missing until the rollup.
+        return collect(app(SiteAnalyticsReport::class)->handle($range))->except('devices_since')->toArray();
+    })->all();
+
+    $raw = $report();
+    expect($raw[3]['totals']['event_view'])->toBe(['total' => 27, 'visitors' => 18])
+        ->and($raw[3]['totals']['people']['visitors'])->toBe(18)
+        ->and($raw[3]['countries'])->toHaveKeys(['US', 'CA'])->not->toHaveKey('FR')
+        ->and($raw[1]['totals_previous'])->not->toBeNull();
+
+    $this->artisan('ei:analytics-rollup')->assertSuccessful();
+    expect(App\Support\Analytics\ReportTotals::rawFrom(now()->subDays(364))->toDateString())->toBe('2026-12-08')
+        ->and($report())->toBe($raw);
+
+    // And it is the totals being read: the old page views can go.
+    DB::table('analytics_events')->where('type', Analytics::PAGE_VIEW)->whereBetween('occurred_at', ['2026-11-01 00:00:00', '2026-12-07 23:59:59'])->delete();
+    $totals = $report();
+    foreach (['totals', 'daily', 'events', 'organizers', 'view_sources', 'countries', 'devices'] as $part) {
+        expect($totals[3][$part])->toBe($raw[3][$part]);
+    }
+});
+
+test('a day without finished counts is read from the raw rows, with every day after it', function () {
+    $this->travelTo('2026-12-10 18:00:00');
+    foreach ([10, 9, 8, 7, 6, 5, 4, 3] as $ago) {
+        analyticsDayOfRows($ago, 1, 2, 3);
+    }
+    $this->artisan('ei:analytics-rollup')->assertSuccessful();
+    $views = function () {
+        Illuminate\Support\Facades\Cache::flush();
+
+        return app(SiteAnalyticsReport::class)->handle(30)['totals']['event_view']['total'];
+    };
+    DB::table('analytics_daily')->where('day', '2026-12-04')->delete();
+
+    expect(App\Support\Analytics\ReportTotals::rawFrom(now()->subDays(29))->toDateString())->toBe('2026-12-04')
+        ->and($views())->toBe(24);
+
+    // Today, and the two days the nightly rollup rebuilds, count at once.
+    analyticsRow(['type' => Analytics::EVENT_VIEW, 'event_id' => 1, 'occurred_at' => '2026-12-08 05:00:00']);
+    expect($views())->toBe(25);
+});
+
+test('the rollup adds the report\'s counts to days too old to rebuild, and leaves their other totals alone', function () {
+    $this->travelTo('2026-12-10 18:00:00');
+    analyticsDayOfRows(50, 1, 2, 3);
+    // Totalled before these counts existed; its bot rows are long pruned.
+    DB::table('analytics_daily')->insert(['day' => now()->subDays(50)->toDateString(), 'type' => 'view', 'dim' => 'all', 'key' => '', 'bot' => 1, 'hits' => 99, 'visitors' => 9]);
+
+    $this->artisan('ei:analytics-rollup', ['--day' => 'today'])->assertSuccessful();
+
+    $day = DB::table('analytics_daily')->where('day', now()->subDays(50)->toDateString());
+    expect((clone $day)->where('bot', 1)->value('hits'))->toBe(99)
+        ->and((int) (clone $day)->where(['dim' => 'report_kind', 'key' => 'event_view'])->value('hits'))->toBe(3)
+        ->and((clone $day)->where('dim', 'report_done')->exists())->toBeTrue()
+        // Today is not over, so it is never read from the totals.
+        ->and(DB::table('analytics_daily')->where(['day' => now()->toDateString(), 'dim' => 'report_done'])->exists())->toBeFalse();
+});
+
+test('the year to date starts on January 1, on the page, its lists and its search boxes', function () {
+    $this->travelTo('2027-01-05 09:00:00');
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2026-12-31 23:59:00']);
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2027-01-01 00:00:00']);
+    analyticsRow(['query' => 'Boise, ID', 'results' => 0, 'occurred_at' => '2027-01-05 08:00:00']);
+    $this->actingAs(User::factory()->create(['type' => 'm']));
+
+    $data = $this->getJson('/api/admin/analytics?days=ytd')->assertOk()
+        ->assertJsonPath('range', 'ytd')
+        ->assertJsonPath('days', 5)
+        ->assertJsonPath('totals.search.total', 2)
+        ->json();
+    expect($data['since'])->toStartWith('2027-01-01')->and($data['daily'])->toHaveCount(5);
+
+    $this->getJson('/api/admin/analytics/section/places?days=ytd')->assertOk()
+        ->assertJsonPath('rows.0.searches', 2)->assertJsonPath('since', '2027-01-01');
+    $this->getJson('/api/admin/analytics/find?kind=places&q=boise&days=ytd')->assertOk()->assertJsonPath('0.searches', 2);
+    $this->getJson('/api/admin/analytics/section/places?days=soon')->assertUnprocessable();
+
+    // A whole leap year fits.
+    $this->travelTo('2028-12-31 09:00:00');
+    expect(app(SiteAnalyticsReport::class)->days('ytd'))->toBe(366);
+});
+
+test('a day is finished only by its nightly rebuild, and one that missed both is rebuilt whole', function () {
+    $done = fn () => DB::table('analytics_daily')->where('dim', 'report_done')->pluck('day')->map(fn ($day) => substr($day, 0, 10))->all();
+    $hourly = fn () => $this->artisan('ei:analytics-rollup', ['--day' => 'today'])->assertSuccessful();
+
+    // The day's last hourly run, then a view just before midnight.
+    $this->travelTo('2026-12-01 23:45:00');
+    analyticsRow(['type' => Analytics::EVENT_VIEW, 'event_id' => 5, 'occurred_at' => '2026-12-01 10:00:00']);
+    $hourly();
+    analyticsRow(['type' => Analytics::EVENT_VIEW, 'event_id' => 5, 'occurred_at' => '2026-12-01 23:55:00']);
+
+    // Next day's hourly runs leave it for the nightly one.
+    $this->travelTo('2026-12-02 00:45:00');
+    $hourly();
+    expect($done())->toBe([]);
+
+    // Both its nightly runs were missed: rebuilt, late view and all.
+    $this->travelTo('2026-12-04 00:45:00');
+    $hourly();
+    $report = app(SiteAnalyticsReport::class)->handle(30);
+    expect($done())->toBe(['2026-12-01'])
+        ->and($report['events'][0]['views'])->toBe(2)
+        ->and($report['totals']['event_view']['total'])->toBe(2);
 });

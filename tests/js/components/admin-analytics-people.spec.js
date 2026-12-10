@@ -130,3 +130,14 @@ it('a section page says when counting started, only for a range that reaches bac
     expect(await section('2025-12-11')).toContain('Counting since October 3, 2026');
     expect(await section('2026-10-03')).not.toContain('Counting since');
 });
+
+it('asks for the year to date by name, and says the January 1 it starts from', async () => {
+    const w = await mountWith(report(null));
+    axios.get.mockResolvedValue({ data: { ...report(null), range: 'ytd', days: 344, since: '2026-01-01T00:00:00+00:00', counting_since: '2026-10-03' } });
+
+    await w.findAll('button').find((b) => b.text().includes('Year to date')).trigger('click');
+    await flushPromises();
+
+    expect(axios.get).toHaveBeenLastCalledWith('/api/admin/analytics', { params: { days: 'ytd' } });
+    expect(w.text()).toContain('Since January 1, 2026 · Counting since October 3, 2026');
+});

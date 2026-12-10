@@ -150,7 +150,7 @@ import { longDay } from './analyticsChart.js'
 
 const props = defineProps({
     name: { type: String, required: true },
-    days: { type: Number, required: true },
+    days: { type: [Number, String], required: true }, // a number, or 'ytd'
     dayOptions: { type: Array, required: true },
 })
 
