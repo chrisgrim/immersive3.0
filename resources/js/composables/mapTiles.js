@@ -55,8 +55,9 @@ function jawgLayer() {
 
 /**
  * The plugin's layer, made safe for this site:
- * - if MapLibre cannot start on this map (no WebGL context after all), Jawg is
- *   put in its place instead of a blank grey box;
+ * - if MapLibre cannot start on this map (no WebGL context after all), or the
+ *   free map cannot be downloaded before it first draws, Jawg is put in its
+ *   place instead of a blank grey box;
  * - it measures itself again whenever Leaflet's map is resized;
  * - its frame-later updates do nothing once the map is gone (a map taken down
  *   right after a zoom or resize, as the search page does when swapping views,
@@ -73,19 +74,42 @@ function vectorLayerClass(MaplibreGL) {
                 map._addZoomLimit(this);
             } catch (error) {
                 report(error);
-                // Leaflet hooked the layer's zoom and move handlers up before onAdd; take them off.
-                map.off(base.getEvents.call(this), this);
-                if (map._proxy) L.DomEvent.off(map._proxy, L.DomUtil.TRANSITION_END, this._transitionEnd, this);
-                try {
-                    this._glMap?.remove();
-                } catch {
-                    // Already broken; nothing more to free.
-                }
-                this._glMap = null;
-                this._container?.remove();
-                this._container = null;
-                this._fallback = jawgLayer().addTo(map);
+                this._fallBack(map);
+                return;
             }
+            // OpenFreeMap down or blocked: MapLibre starts fine, then reports the failed
+            // download as an event. Anything failing before the first full drawing
+            // means a blank map, so Jawg takes over. Later single-tile hiccups are left
+            // alone. Not sent to Sentry: an outage would send one per page view.
+            const glMap = this._glMap;
+            glMap.once('load', () => { this._drawn = true; });
+            glMap.on('error', (event) => {
+                if (this._drawn || this._failing) return;
+                // Decided now: MapLibre counts a failed download as loaded, so a 'load'
+                // that follows must not cancel this.
+                this._failing = true;
+                console.warn('Free map failed to load; using Jawg instead.', event?.error);
+                // Not from inside MapLibre's own event: take it down a moment later.
+                setTimeout(() => {
+                    if (this._map === map && this._glMap === glMap) this._fallBack(map);
+                }, 0);
+            });
+        },
+        /** Puts Jawg where the free map could not start or load, and frees what the free map holds. */
+        _fallBack(map) {
+            // Leaflet hooked the layer's zoom and move handlers up before onAdd; take them off.
+            map.off(base.getEvents.call(this), this);
+            if (map._proxy) L.DomEvent.off(map._proxy, L.DomUtil.TRANSITION_END, this._transitionEnd, this);
+            map._removeZoomLimit?.(this);
+            try {
+                this._glMap?.remove();
+            } catch {
+                // Already broken; nothing more to free.
+            }
+            this._glMap = null;
+            this._container?.remove();
+            this._container = null;
+            this._fallback = jawgLayer().addTo(map);
         },
         onRemove(map) {
             if (this._fallback) {

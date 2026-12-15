@@ -21,7 +21,17 @@ const made = [];
 let glFails = false;
 class FakeGL {
     constructor(options) { this.options = options; this.kind = 'vector'; made.push(this); }
-    onAdd() { if (glFails) throw new Error('no WebGL context'); this._map = {}; this._glMap = { remove() {} }; }
+    onAdd() {
+        if (glFails) throw new Error('no WebGL context');
+        this._map = {};
+        const handlers = {};
+        this._glMap = {
+            remove: vi.fn(),
+            on(name, fn) { (handlers[name] ||= []).push(fn); },
+            once(name, fn) { (handlers[name] ||= []).push(fn); },
+            fire(name, event) { (handlers[name] || []).forEach((fn) => fn(event)); },
+        };
+    }
     onRemove() {}
     getEvents() { return { move: () => {} }; }
     _update() {}
@@ -99,6 +109,41 @@ describe('mapTiles', () => {
         expect(map.off).toHaveBeenCalledWith(expect.objectContaining({ move: expect.any(Function) }), layer);
         layer.onRemove(map);
         expect(map.removeLayer).toHaveBeenCalledWith(fallback);
+    });
+
+    it('puts Jawg in its place when the free map cannot be downloaded', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        browserDraws(true);
+        const tiles = await freshModule();
+        const map = { _mapPane: {}, _addZoomLimit: vi.fn(), _removeZoomLimit: vi.fn(), off: vi.fn() };
+        const layer = await tiles.addBaseTiles(map);
+        layer._map = map;
+        const glMap = layer._glMap;
+
+        glMap.fire('error', { error: new Error('tiles.openfreemap.org: 503') });
+        // MapLibre counts a failed download as loaded: the 'load' that follows must not cancel the switch.
+        glMap.fire('load');
+        glMap.fire('error', { error: new Error('again') });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(tileLayer).toHaveBeenCalledTimes(1);
+
+        expect(glMap.remove).toHaveBeenCalled();
+        expect(map._removeZoomLimit).toHaveBeenCalledWith(layer);
+        expect(tileLayer.mock.results[0].value.addTo).toHaveBeenCalledWith(map);
+    });
+
+    it('keeps the free map for a single failed tile after it has drawn', async () => {
+        browserDraws(true);
+        const tiles = await freshModule();
+        const map = { _mapPane: {}, _addZoomLimit: vi.fn(), off: vi.fn() };
+        const layer = await tiles.addBaseTiles(map);
+        layer._map = map;
+        layer._glMap.fire('load');
+        layer._glMap.fire('error', { error: new Error('one tile 404') });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(tileLayer).not.toHaveBeenCalled();
+        expect(layer._glMap).not.toBeNull();
     });
 
     it('ignores updates that arrive after the map is gone', async () => {
