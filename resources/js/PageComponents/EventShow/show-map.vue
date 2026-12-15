@@ -36,8 +36,10 @@
             </div>
             <div class="mt-8">
                 <template v-if="center">
-                    <div class="w-full h-[50rem] rounded-2xl overflow-hidden">
+                    <div ref="mapBox" class="w-full h-[50rem] rounded-2xl overflow-hidden bg-neutral-100">
+                        <!-- Started only near the screen: each map counts against the tile quota. -->
                         <l-map 
+                            v-if="mapNear"
                             :zoom="zoom" 
                             :center="center" 
                             :options="{ scrollWheelZoom: false, zoomControl: true }">
@@ -87,6 +89,7 @@ import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { LMap, LTileLayer, LMarker, LCircle } from "@vue-leaflet/vue-leaflet";
 import { ref, onMounted } from 'vue';
+import { useNearViewport } from '@/composables/useNearViewport';
 
 const props = defineProps({
     event: {
@@ -98,6 +101,8 @@ const props = defineProps({
 const zoom = ref(13);
 const center = ref(props.event.location_latlon);
 const location = ref(initializeLocationObject());
+const mapBox = ref(null);
+const mapNear = useNearViewport(mapBox);
 
 const icon = L.divIcon({
     className: 'custom-div-icon',

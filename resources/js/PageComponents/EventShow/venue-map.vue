@@ -1,6 +1,8 @@
 <template>
-    <div class="venue-map w-full overflow-hidden relative z-0" :class="boxClass">
+    <div ref="mapBox" class="venue-map w-full overflow-hidden relative z-0 bg-neutral-100" :class="boxClass">
+        <!-- Started only near the screen: each map counts against the tile quota. -->
         <l-map
+            v-if="mapNear"
             :zoom="14"
             :center="center"
             :use-global-leaflet="false"
@@ -17,7 +19,8 @@
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { LMap, LTileLayer, LMarker } from '@vue-leaflet/vue-leaflet';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useNearViewport } from '@/composables/useNearViewport';
 
 const props = defineProps({
     venue: { type: Object, required: true },
@@ -32,6 +35,9 @@ const icon = L.divIcon({
     iconSize: [20, 20],
     iconAnchor: [10, 10],
 });
+
+const mapBox = ref(null);
+const mapNear = useNearViewport(mapBox);
 
 const center = computed(() => [parseFloat(props.venue.latitude), parseFloat(props.venue.longitude)]);
 
