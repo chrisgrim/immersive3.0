@@ -52,7 +52,7 @@
                 @move="onMove"
                 @moveend="onMoveEnd"
             >
-                <l-tile-layer :url="TILES" />
+                <map-tiles />
                 <!-- Not while the search box is over the map: on a phone they would overlap. -->
                 <l-control-zoom v-if="!searching" position="topright" />
                 <l-marker v-if="hasPoint" :lat-lng="pin" :icon="PIN_ICON" />
@@ -68,7 +68,8 @@
 
 <script setup>
 import { computed, ref } from 'vue';
-import { LMap, LTileLayer, LMarker, LControlZoom } from '@vue-leaflet/vue-leaflet';
+import { LMap, LMarker, LControlZoom } from '@vue-leaflet/vue-leaflet';
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { importMapsLibrary } from '@/composables/useGoogleMaps';
@@ -82,7 +83,6 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 // The event Location step's tiles and red pin.
-const TILES = 'https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU';
 const PIN_ICON = L.divIcon({
     className: 'custom-div-icon',
     html: '<div style="width:30px;height:30px;position:relative"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:25px;height:25px;background:#ff385c;border:3.5px solid white;border-radius:50%;box-shadow:0 0 0 5px #ff385c"></div></div>',

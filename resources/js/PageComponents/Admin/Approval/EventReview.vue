@@ -299,7 +299,7 @@
                                         tap: false
                                     }"
                                 >
-                                    <l-tile-layer :url="map.url" />
+                                    <map-tiles />
                                     <l-marker 
                                         :lat-lng="map.center"
                                         :icon="icon"
@@ -595,7 +595,8 @@ import { computed, ref } from 'vue';
 import moment from 'moment-timezone';
 import { summarizeSchedule } from '@/composables/useShowDates';
 import { savedTiers } from '@/composables/useEventTickets';
-import { LMap, LTileLayer, LMarker } from "@vue-leaflet/vue-leaflet";
+import { LMap, LMarker } from "@vue-leaflet/vue-leaflet";
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import axios from 'axios';
@@ -648,8 +649,7 @@ const map = ref({
     center: computed(() => [
         parseFloat(props.event?.location?.latitude) || 40.7127753,
         parseFloat(props.event?.location?.longitude) || -74.0059728
-    ]),
-    url: 'https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU'
+    ])
 });
 
 const icon = L.divIcon({

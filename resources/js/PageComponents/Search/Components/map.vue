@@ -43,6 +43,7 @@
 </template>
 
 <script setup>
+import { addBaseTiles } from '@/composables/mapTiles';
 import { removeLeafletMap } from '@/composables/removeLeafletMap';
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import 'leaflet/dist/leaflet.css'
@@ -121,9 +122,7 @@ const mapConfig = {
     // already bounds the data itself regardless of how far zoomed out the
     // view is.
     // A whole country (placeArea.js) may need to zoom out further than a city.
-    minZoom: params.get('area') === '1' || savedBounds ? 2 : 4,
-    tileUrl: "https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU",
-    attribution: '<a href="http://jawg.io" title="Tiles Courtesy of Jawg Maps" target="_blank">&copy; <b>Jawg</b>Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    minZoom: params.get('area') === '1' || savedBounds ? 2 : 4
 };
 
 // Map moved event handler
@@ -278,10 +277,8 @@ const initMap = () => {
             fadeAnimation: true
         });
 
-        // Add the tile layer
-        L.tileLayer(mapConfig.tileUrl, {
-            attribution: mapConfig.attribution
-        }).addTo(map);
+        // The background: composables/mapTiles.js
+        addBaseTiles(map);
 
         // Create marker cluster group
         markerClusterGroup = L.markerClusterGroup({

@@ -19,7 +19,7 @@
                 :options="{ scrollWheelZoom: false, zoomControl: true }"
                 @moveend="onMoveEnd"
             >
-                <l-tile-layer :url="tileUrl" />
+                <map-tiles />
             </l-map>
             <!-- A fixed pin at the map's own center, not a draggable Leaflet
                  marker — panning or zooming the MAP is what sets the location
@@ -35,7 +35,8 @@
 
 <script setup>
 import { ref } from 'vue';
-import { LMap, LTileLayer } from '@vue-leaflet/vue-leaflet';
+import { LMap } from '@vue-leaflet/vue-leaflet';
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import 'leaflet/dist/leaflet.css';
 import CitySearchInput from '@/PageComponents/Search/Components/city-search-input.vue';
 
@@ -54,9 +55,6 @@ const props = defineProps({
 // leave the draft in a mixed state.
 const emit = defineEmits(['located']);
 
-// Same Jawg tile source used everywhere else in this codebase (hub-events-map.vue,
-// the creation wizard's location.vue).
-const tileUrl = 'https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU';
 
 const hasInitialLocation = props.lat != null && props.lng != null;
 // No saved location yet: start zoomed out on the continental US (this is a

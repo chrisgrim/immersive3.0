@@ -1,6 +1,6 @@
 <template>
     <div ref="mapBox" class="venue-map w-full overflow-hidden relative z-0 bg-neutral-100" :class="boxClass">
-        <!-- Started only near the screen: each map counts against the tile quota. -->
+        <!-- With metered tiles, started only near the screen (composables/mapTiles.js). -->
         <l-map
             v-if="mapNear"
             :zoom="14"
@@ -9,7 +9,7 @@
             :style="{ height: '100%', width: '100%' }"
             :options="{ scrollWheelZoom: false }"
         >
-            <l-tile-layer :url="url" />
+            <map-tiles />
             <l-marker :lat-lng="center" :icon="icon" />
         </l-map>
     </div>
@@ -18,9 +18,11 @@
 <script setup>
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { LMap, LTileLayer, LMarker } from '@vue-leaflet/vue-leaflet';
+import { LMap, LMarker } from '@vue-leaflet/vue-leaflet';
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import { computed, ref } from 'vue';
 import { useNearViewport } from '@/composables/useNearViewport';
+import { tilesAreMetered } from '@/composables/mapTiles';
 
 const props = defineProps({
     venue: { type: Object, required: true },
@@ -37,11 +39,11 @@ const icon = L.divIcon({
 });
 
 const mapBox = ref(null);
-const mapNear = useNearViewport(mapBox);
+// Free tiles load with the page; metered ones (Jawg) wait until the visitor scrolls near.
+const mapNear = tilesAreMetered() ? useNearViewport(mapBox) : ref(true);
 
 const center = computed(() => [parseFloat(props.venue.latitude), parseFloat(props.venue.longitude)]);
 
-const url = 'https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU';
 </script>
 
 <style>

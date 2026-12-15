@@ -183,7 +183,7 @@
                                         tap: false
                                     }"
                                 >
-                                    <l-tile-layer url="https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU" />
+                                    <map-tiles />
                                     <l-marker 
                                         :lat-lng="mapCenter"
                                         :icon="icon"
@@ -398,7 +398,8 @@
 
 <script setup>
 import { computed, ref } from 'vue';
-import { LMap, LTileLayer, LMarker } from "@vue-leaflet/vue-leaflet";
+import { LMap, LMarker } from "@vue-leaflet/vue-leaflet";
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { formatPrice } from '@/composables/useCurrency';

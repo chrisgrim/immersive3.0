@@ -37,13 +37,13 @@
             <div class="mt-8">
                 <template v-if="center">
                     <div ref="mapBox" class="w-full h-[50rem] rounded-2xl overflow-hidden bg-neutral-100">
-                        <!-- Started only near the screen: each map counts against the tile quota. -->
+                        <!-- With metered tiles, started only near the screen (composables/mapTiles.js). -->
                         <l-map 
                             v-if="mapNear"
                             :zoom="zoom" 
                             :center="center" 
                             :options="{ scrollWheelZoom: false, zoomControl: true }">
-                            <l-tile-layer :url="url" />
+                            <map-tiles />
                             <!-- A secret location gets an area, not a pin on the door. -->
                             <l-circle
                                 v-if="event.location.hiddenLocationToggle"
@@ -87,9 +87,11 @@
 <script setup>
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { LMap, LTileLayer, LMarker, LCircle } from "@vue-leaflet/vue-leaflet";
+import { LMap, LMarker, LCircle } from "@vue-leaflet/vue-leaflet";
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import { ref, onMounted } from 'vue';
 import { useNearViewport } from '@/composables/useNearViewport';
+import { tilesAreMetered } from '@/composables/mapTiles';
 
 const props = defineProps({
     event: {
@@ -102,7 +104,8 @@ const zoom = ref(13);
 const center = ref(props.event.location_latlon);
 const location = ref(initializeLocationObject());
 const mapBox = ref(null);
-const mapNear = useNearViewport(mapBox);
+// Free tiles load with the page; metered ones (Jawg) wait until the visitor scrolls near.
+const mapNear = tilesAreMetered() ? useNearViewport(mapBox) : ref(true);
 
 const icon = L.divIcon({
     className: 'custom-div-icon',
@@ -149,7 +152,6 @@ const icon = L.divIcon({
     iconAnchor: [15, 15]
 });
 
-const url = "https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU";
 
 function initializeLocationObject() {
     return {

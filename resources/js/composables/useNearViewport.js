@@ -1,9 +1,10 @@
 /**
  * True once the element comes near the screen, and from then on.
  *
- * For maps far down a page: each map that starts counts against the Jawg
- * monthly quota, and most visitors leave an event page before scrolling to
- * its map. The map is started only when the visitor gets close to it.
+ * For maps far down a page while tiles are metered (Jawg: each map that starts
+ * counts against a monthly quota; see composables/mapTiles.js), since most
+ * visitors leave an event page before scrolling to its map. The map is started
+ * only when the visitor gets close to it.
  * The element must already have its height, so nothing moves when it fills.
  *
  * margin: how far ahead of the screen to start (CSS px), so the tiles are

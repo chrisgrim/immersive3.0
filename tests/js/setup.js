@@ -185,3 +185,11 @@ afterEach(() => {
 // Also install once immediately so anything evaluated at import time (module
 // top-level code in a spec) sees the globals before the first beforeEach runs.
 installGlobals();
+
+// The map background (GlobalComponents/map-tiles.vue) loads MapLibre or Leaflet
+// tiles into a real Leaflet map, which jsdom has none of, and most map specs mock
+// @vue-leaflet/vue-leaflet with only the components they use. It draws nothing a
+// spec can check, so every spec gets an empty stand-in.
+vi.mock('@/GlobalComponents/map-tiles.vue', () => ({
+    default: { name: 'MapTiles', render: () => null },
+}));

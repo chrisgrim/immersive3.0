@@ -37,10 +37,13 @@ class FakeObserver {
 beforeEach(() => {
     observers = [];
     vi.stubGlobal('IntersectionObserver', FakeObserver);
+    // A browser that cannot draw the free map: tiles are metered (Jawg), so maps wait for a scroll.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 
 const Probe = defineComponent({

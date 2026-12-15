@@ -145,7 +145,7 @@
                                     tap: true
                                 }"
                             >
-                                <l-tile-layer :url="map.url" />
+                                <map-tiles />
                                 <l-marker 
                                     :lat-lng="map.center"
                                     :icon="markerIcon"
@@ -312,7 +312,8 @@ import { wheelchairLevel } from '@/composables/wheelchairAccess';
 import { ref, computed, inject, onMounted } from 'vue';
 import moment from 'moment-timezone';
 import { summarizeSchedule } from '@/composables/useShowDates';
-import { LMap, LTileLayer, LMarker } from "@vue-leaflet/vue-leaflet";
+import { LMap, LMarker } from "@vue-leaflet/vue-leaflet";
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { formatPrice } from '@/composables/useCurrency';
@@ -343,8 +344,7 @@ const map = computed(() => ({
     center: [
         parseFloat(event.location?.latitude) || 40.7127753,
         parseFloat(event.location?.longitude) || -74.0059728
-    ],
-    url: 'https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU'
+    ]
 }));
 
 const markerIcon = L.divIcon({

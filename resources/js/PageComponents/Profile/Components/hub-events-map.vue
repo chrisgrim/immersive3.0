@@ -12,7 +12,7 @@
                 :options="{ scrollWheelZoom: false, zoomControl: true }"
                 @ready="onMapReady"
             >
-                <l-tile-layer :url="url" />
+                <map-tiles />
                 <l-marker
                     v-for="point in points"
                     :key="point.id"
@@ -32,7 +32,8 @@
 <script setup>
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { LMap, LTileLayer, LMarker } from '@vue-leaflet/vue-leaflet';
+import { LMap, LMarker } from '@vue-leaflet/vue-leaflet';
+import MapTiles from '@/GlobalComponents/map-tiles.vue';
 import { computed, ref, watch, nextTick } from 'vue';
 
 const props = defineProps({
@@ -46,7 +47,6 @@ defineEmits(['select']);
 
 // Same tile/marker setup as show-map.vue, adapted for multiple pins.
 const zoom = 13;
-const url = 'https://{s}.tile.jawg.io/jawg-sunny/{z}/{x}/{y}{r}.png?access-token=5Pwt4rF8iefMU4hIcRqZJ0GXPqWi5l4NVjEn4owEBKOdGyuJVARXbYTBDO2or3cU';
 const imageUrl = import.meta.env.VITE_IMAGE_URL;
 
 // location_latlon comes through as JSON with lat/lon stored as strings (see
@@ -106,7 +106,9 @@ const fitToPoints = async () => {
     }
 
     const bounds = L.latLngBounds(points.value.map((p) => [p.lat, p.lon]));
-    mapInstance.value.fitBounds(bounds, { padding: [40, 40] });
+    // maxZoom: two saved events at one address are one point, and the map's own
+    // zoom limit may not be known yet while its background is still loading.
+    mapInstance.value.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
 };
 
 const onMapReady = (instance) => {
