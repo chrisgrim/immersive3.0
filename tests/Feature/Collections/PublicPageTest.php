@@ -1,0 +1,191 @@
+<?php
+
+use App\Models\CollectionEdition;
+use App\Models\Event;
+use App\Models\EventCollection;
+use App\Models\Organizer;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Support\Facades\Storage;
+
+// A festival's public page at /series/{slug}: the top box, this edition's
+// shows with their taglines, past editions folded up. Public only once a
+// show in it is published.
+
+/** A festival with an edition that leads its page. */
+function festivalWithEdition(string $editionName = '2027', array $attributes = []): array
+{
+    $festival = EventCollection::factory()->create(array_merge(['name' => 'Kick and Push Festival', 'slug' => 'kick-and-push'], $attributes));
+    $edition = $festival->editions()->create(['name' => $editionName, 'starts_on' => '2027-08-06', 'ends_on' => '2027-08-15']);
+    $festival->update(['current_edition_id' => $edition->id]);
+
+    return [$festival->fresh(), $edition];
+}
+
+function showIn(CollectionEdition $edition, string $name, array $overrides = [], int $position = 1): Event
+{
+    $event = publishedListing($name, 'Kingston', array_merge(['tag_line' => "Tagline of {$name}", 'description' => "Long description of {$name} that must stay off the festival page."], $overrides));
+    $edition->events()->attach($event->id, ['position' => $position]);
+
+    return $event;
+}
+
+beforeEach(function () {
+    Storage::fake('digitalocean');
+});
+
+test('the page carries the name, the core info, this edition\'s dates and each show\'s tagline, never its description', function () {
+    [$festival, $edition] = festivalWithEdition('2027', ['intro' => '<p>Ten days of <strong>site-specific</strong> theatre in Kingston.</p>']);
+    showIn($edition, 'Night Walk');
+    showIn($edition, 'River Play', [], 2);
+
+    $this->get('/series/kick-and-push')->assertOk()
+        ->assertViewIs('collections.show')
+        ->assertSee('Kick and Push Festival')
+        ->assertSee('<strong>site-specific</strong>', false)
+        ->assertSee('Aug 6 to Aug 15, 2027')
+        ->assertSee('Night Walk')
+        ->assertSee('Tagline of Night Walk')
+        ->assertSee('Tagline of River Play')
+        ->assertDontSee('Long description of')
+        ->assertSee('data-show-count>2<', false)
+        ->assertSee('<link rel="canonical" href="'.url('/series/kick-and-push').'"', false)
+        ->assertSee('"@type": "Festival"', false)
+        ->assertSee('Presented by');
+});
+
+test('shows keep the order their keeper gave them', function () {
+    [$festival, $edition] = festivalWithEdition();
+    showIn($edition, 'Second Show', [], 2);
+    showIn($edition, 'First Show', [], 1);
+
+    $html = $this->get('/series/kick-and-push')->assertOk()->getContent();
+
+    expect(strpos($html, 'First Show'))->toBeLessThan(strpos($html, 'Second Show'));
+});
+
+test('only published shows appear; a draft, an embargoed and a deleted one are not announced', function () {
+    [$festival, $edition] = festivalWithEdition();
+    showIn($edition, 'Live Show');
+    $draft = Event::factory()->create(['name' => 'Draft Show', 'status' => 'd']);
+    $embargoed = Event::factory()->create(['name' => 'Embargoed Show', 'status' => 'e']);
+    $deleted = showIn($edition, 'Deleted Show', [], 3);
+    $deleted->delete();
+    $edition->events()->attach([$draft->id => ['position' => 4], $embargoed->id => ['position' => 5]]);
+
+    $this->get('/series/kick-and-push')->assertOk()
+        ->assertSee('Live Show')
+        ->assertDontSee('Draft Show')
+        ->assertDontSee('Embargoed Show')
+        ->assertDontSee('Deleted Show')
+        ->assertSee('data-show-count>1<', false);
+});
+
+test('past editions fold up below this one, newest first, and the current one is not among them', function () {
+    [$festival, $current] = festivalWithEdition('2027');
+    $y2025 = $festival->editions()->create(['name' => '2025', 'starts_on' => '2025-08-01', 'ends_on' => '2025-08-10']);
+    $y2026 = $festival->editions()->create(['name' => '2026', 'starts_on' => '2026-08-01', 'ends_on' => '2026-08-10']);
+    showIn($current, 'Show Now');
+    showIn($y2025, 'Show Then', [], 1);
+    showIn($y2026, 'Show Last Year', [], 1);
+
+    $response = $this->get('/series/kick-and-push')->assertOk();
+    $html = $response->getContent();
+
+    $response->assertSee('Past editions')->assertSee('Show Then')->assertSee('Show Last Year');
+
+    // The current edition first, then past ones as closed <details>, 2026 before 2025.
+    expect(substr_count($html, '<details class="group'))->toBe(2)
+        ->and(strpos($html, 'data-current-edition'))->toBeLessThan(strpos($html, 'data-past-editions'))
+        ->and(strpos($html, 'Show Now'))->toBeLessThan(strpos($html, 'Show Last Year'))
+        ->and(strpos($html, 'Show Last Year'))->toBeLessThan(strpos($html, 'Show Then'))
+        ->and($html)->not->toContain('<details open');
+    preg_match_all('/<details[^>]*>\s*<summary.*?<span class="block text-\[1\.8rem\][^>]*>([^<]+)</s', $html, $names);
+    expect($names[1])->toBe(['2026', '2025']);
+});
+
+test('a past edition with nothing published is left out', function () {
+    [$festival, $current] = festivalWithEdition('2027');
+    $empty = $festival->editions()->create(['name' => '2019']);
+    $empty->events()->attach(Event::factory()->create(['name' => 'Old Draft', 'status' => 'd'])->id, ['position' => 1]);
+    showIn($current, 'Show Now');
+
+    $this->get('/series/kick-and-push')->assertOk()->assertDontSee('Past editions')->assertDontSee('2019');
+});
+
+test('a festival with no published show is not public, but its keeper and staff can preview it', function () {
+    $team = Organizer::factory()->create(['status' => 'p']);
+    [$festival, $edition] = festivalWithEdition('2027', ['editor_organizer_id' => $team->id]);
+    $edition->events()->attach(Event::factory()->create(['name' => 'Coming Show', 'status' => 'd'])->id, ['position' => 1]);
+    $keeper = User::factory()->create(['type' => 'u']);
+    $team->users()->attach($keeper->id, ['role' => 'member']);
+
+    $this->get('/series/kick-and-push')->assertNotFound();
+    $this->actingAs(User::factory()->create(['type' => 'u']))->get('/series/kick-and-push')->assertNotFound();
+
+    $this->actingAs($keeper)->get('/series/kick-and-push')->assertOk()->assertSee('Preview')->assertSee('noindex', false)->assertDontSee('Coming Show');
+    $this->actingAs(User::factory()->create(['type' => 'a']))->get('/series/kick-and-push')->assertOk()->assertSee('Preview');
+
+    // Nothing to fold up either, and the empty festival is not in the sitemap.
+    expect($this->get('/sitemap.xml')->getContent())->not->toContain('/series/kick-and-push');
+});
+
+test('the keeper sees Edit buttons on the page; visitors do not', function () {
+    $team = Organizer::factory()->create(['status' => 'p']);
+    [$festival, $edition] = festivalWithEdition('2027', ['editor_organizer_id' => $team->id]);
+    showIn($edition, 'A Show');
+    $keeper = User::factory()->create(['type' => 'u']);
+    $team->users()->attach($keeper->id, ['role' => 'member']);
+
+    $this->get('/series/kick-and-push')->assertOk()->assertDontSee('/hosting/series/kick-and-push/edit');
+    $this->actingAs($keeper)->get('/series/kick-and-push')->assertOk()->assertSee('/hosting/series/kick-and-push/edit')->assertSee('Edit this festival');
+});
+
+test('a public festival is in the sitemap', function () {
+    [$festival, $edition] = festivalWithEdition();
+    showIn($edition, 'A Show');
+
+    expect($this->get('/sitemap.xml')->assertOk()->getContent())->toContain(url('/series/kick-and-push'));
+});
+
+test('an unknown address is a 404, and a renamed one redirects', function () {
+    [$festival, $edition] = festivalWithEdition();
+    showIn($edition, 'A Show');
+
+    $this->get('/series/nobody-here')->assertNotFound();
+
+    $festival->update(['slug' => 'kick-push']);
+
+    $this->get('/series/kick-and-push')->assertRedirect('/series/kick-push');
+    $this->get('/series/kick-push')->assertOk();
+});
+
+test('user text cannot run as Vue on the page', function () {
+    [$festival, $edition] = festivalWithEdition('2027', ['name' => '{{ constructor.constructor("alert(1)")() }}', 'intro' => '<p>{{ 1 + 1 }}</p>']);
+    showIn($edition, 'A Show', ['tag_line' => '{{ 7 * 7 }} people']);
+
+    $html = $this->get('/series/kick-and-push')->assertOk()->getContent();
+    $body = preg_replace('#<script\b.*?</script>#s', '', Str::after($html, '<body id="app">'));
+
+    expect($body)->not->toContain('{{');
+});
+
+// ----- the show run page's second Edit button -----
+
+test('the run page shows a second Edit button under the picture to whoever keeps it, and keeps the first', function () {
+    $maker = Organizer::factory()->create(['status' => 'p']);
+    $project = Project::factory()->create(['organizer_id' => $maker->id, 'name' => 'Ha Ha Ha', 'slug' => 'ha-ha-ha']);
+    publishedListing('Ha Ha Ha', 'Chicago')->update(['project_id' => $project->id, 'instance_slug' => 'chicago-2026']);
+    $keeper = User::factory()->create(['type' => 'u']);
+    $maker->users()->attach($keeper->id, ['role' => 'member']);
+
+    // A visitor first: actingAs() below sticks for the rest of the test.
+    $this->get('/events/ha-ha-ha')->assertOk()->assertDontSee('data-edit-show-run', false)->assertDontSee('/hosting/show-runs/ha-ha-ha/edit');
+
+    $html = $this->actingAs($keeper)->get('/events/ha-ha-ha')->assertOk()->getContent();
+
+    expect(substr_count($html, 'href="'.url('/hosting/show-runs/ha-ha-ha/edit').'"'))->toBe(2)
+        ->and($html)->toContain('data-edit-show-run')
+        ->and($html)->toContain('aria-label="Edit this show run"')
+        ->and($html)->toContain('Edit this show run');
+});

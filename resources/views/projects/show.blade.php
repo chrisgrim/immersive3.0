@@ -179,6 +179,17 @@
                         </p>
                     </div>
 
+                    {{-- Edit, again, under the picture and the words: the round button on the
+                         picture read as "change the photo" only. Same people, same page. --}}
+                    @can('edit', $project)
+                        <div class="mt-8 text-center">
+                            <a href="{{ route('hosting.projects.edit', $project) }}" data-edit-show-run class="inline-flex items-center gap-3 px-[2rem] py-[1.2rem] rounded-full bg-[#f2f2f2] text-[#222222] text-[1.4rem] font-medium hover:bg-[#ebebeb] transition-colors">
+                                <svg class="w-[1.8rem] h-[1.8rem]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                Edit this show run
+                            </a>
+                        </div>
+                    @endcan
+
                     @if($page['from'])
                         {{-- One price, like Airbnb: dollars when a run sells in them, else the first. --}}
                         @php($headline = preg_replace('/\.00\b/', '', collect($page['from'])->first(fn ($p) => str_starts_with($p, 'From $')) ?? $page['from'][0]))

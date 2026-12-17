@@ -107,14 +107,15 @@ class SlugRedirect extends Model
             return $record->status === Event::STATUS_PUBLISHED ? [$record->publicPath(), 301] : null;
         }
 
-        if ($record === null || ($record instanceof Project && $record->trashed())) {
+        if ($record === null || (($record instanceof Project || $record instanceof EventCollection) && $record->trashed())) {
             return null;
         }
 
         // Like an event: an organizer or venue nobody may visit yet answers
         // null, so its old address doesn't give away its new one.
         if (($record instanceof Organizer && $record->status !== 'p')
-            || ($record instanceof Venue && $record->status !== Venue::APPROVED)) {
+            || ($record instanceof Venue && $record->status !== Venue::APPROVED)
+            || ($record instanceof EventCollection && ! $record->isPublic())) {
             return null;
         }
 

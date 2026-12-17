@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Support\Collections;
+
+use App\Models\CollectionEdition;
+use App\Models\Event;
+use App\Models\EventCollection;
+use App\Support\Projects\InstanceAddress;
+use App\Support\Projects\RunRow;
+use Illuminate\Support\Collection;
+
+/**
+ * What a festival's page says, from the published listings in its editions:
+ * nothing else appears. The current edition leads; the rest are past, newest
+ * first. Each listing is a run row (RunRow) plus its tagline, never its
+ * description.
+ */
+class CollectionPage
+{
+    /** @return array<string, mixed> */
+    public static function for(EventCollection $collection): array
+    {
+        $editions = $collection->editions()->with([
+            'events' => fn ($query) => $query
+                ->where('status', Event::STATUS_PUBLISHED)
+                ->with(['organizer:id,name,slug,status', 'location', 'remotelocations', 'images']),
+        ])->get();
+
+        InstanceAddress::primeFirstDays($editions->flatMap->events);
+
+        $sections = $editions->map(fn (CollectionEdition $edition) => [
+            'id' => $edition->id,
+            'name' => $edition->name,
+            'dates' => $edition->datesLine(),
+            'start' => $edition->starts_on?->toDateString(),
+            'end' => $edition->ends_on?->toDateString(),
+            'shows' => $edition->events->map(fn (Event $event) => self::row($event))->values(),
+        ]);
+
+        $current = $sections->firstWhere('id', $collection->current_edition_id) ?? $sections->first();
+        // Past editions with nothing published are not announced.
+        $past = $sections
+            ->reject(fn (array $section) => $current && $section['id'] === $current['id'])
+            ->filter(fn (array $section) => $section['shows']->isNotEmpty())
+            ->values();
+
+        return [
+            'show_count' => $sections->sum(fn (array $section) => $section['shows']->count()),
+            'current' => $current,
+            'past' => $past,
+            'image' => $collection->largeImagePath ?? self::firstImage($sections),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function row(Event $event): array
+    {
+        // No show name to compare against: every listing shows its own name.
+        return RunRow::for($event) + ['tag_line' => $event->tag_line];
+    }
+
+    /** Without a picture of its own, the current edition's first listing that has one. */
+    private static function firstImage(Collection $sections): ?string
+    {
+        return $sections->flatMap(fn (array $section) => $section['shows'])
+            ->pluck('large_image')
+            ->filter()
+            ->first();
+    }
+}
