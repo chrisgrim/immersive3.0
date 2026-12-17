@@ -114,6 +114,7 @@
                                 <li><a @click="handleNavigation('manage-reviews')" :class="['nav-link', currentView === 'manage-reviews' ? 'bg-blue-50 text-blue-600' : '']">Reviews</a></li>
                                 <li><a @click="handleNavigation('manage-projects')" :class="['nav-link', currentView === 'manage-projects' ? 'bg-blue-50 text-blue-600' : '']">Show runs</a></li>
                                 <li><a @click="handleNavigation('manage-venues')" :class="['nav-link', currentView === 'manage-venues' ? 'bg-blue-50 text-blue-600' : '']">Venues</a></li>
+                                <li><a @click="handleNavigation('manage-collections')" :class="['nav-link', currentView === 'manage-collections' ? 'bg-blue-50 text-blue-600' : '']">Festivals</a></li>
                                 <li><a @click="handleNavigation('manage-artists')" :class="['nav-link', currentView === 'manage-artists' ? 'bg-blue-50 text-blue-600' : '']">Artists</a></li>
                                 <li><a @click="handleNavigation('manage-docks')" :class="['nav-link', currentView === 'manage-docks' ? 'bg-blue-50 text-blue-600' : '']">Docks</a></li>
                                 <li>
@@ -228,6 +229,7 @@ import ApproveEvents from './Approval/Events.vue'
 import EventReview from './Approval/EventReview.vue'
 import ManageProjects from './Management/Projects.vue'
 import ManageVenues from './Management/Venues.vue'
+import ManageCollections from './Management/Collections.vue'
 import ManageArtists from './Management/Artists.vue'
 import ApproveOrganizers from './Approval/Organizers.vue'
 import OrganizerReview from './Approval/OrganizerReview.vue'
@@ -513,6 +515,7 @@ const currentComponent = computed(() => {
         'manage-docks': ManageDocks,
         'manage-projects': ManageProjects,
         'manage-venues': ManageVenues,
+        'manage-collections': ManageCollections,
         'manage-artists': ManageArtists,
         'manage-suggestions': ManageSuggestions,
         // 'manage-analytics' is the old address of Local; links to it still work.

@@ -239,6 +239,15 @@
 			</div>
 
 			<!-- Show runs this company keeps whose runs are all by other companies: still one click away. -->
+			<div v-if="tab === 'events' && keptFestivals.length" class="mt-12 mb-8" data-kept-festivals>
+				<h5 class="font-medium mb-4">Festivals you keep</h5>
+				<div class="flex flex-wrap gap-3">
+					<a v-for="festival in keptFestivals" :key="festival.id" :href="festival.edit_url" class="inline-flex items-center gap-3 pl-2 pr-5 py-2 rounded-full border border-neutral-200 hover:border-[#222222]">
+						<span class="w-10 h-10 rounded-full overflow-hidden bg-gray-200 flex-shrink-0"><img v-if="festival.largeImagePath" :src="`${imageUrl}${festival.largeImagePath}`" alt="" class="w-full h-full object-cover" /></span>
+						<span class="text-lg font-medium">{{ festival.name }}</span>
+					</a>
+				</div>
+			</div>
 			<div v-if="tab === 'events' && otherShowRuns.length" class="mt-12 mb-20">
 				<h5 class="font-medium mb-4">Show runs you keep</h5>
 				<div class="flex flex-wrap gap-3">
@@ -928,6 +937,7 @@ const selectFilter = (id) => {
 
 // Airbnb-style pill tabs. Show runs only appear when there are some; venues live under the menu's Your venues.
 const shows = computed(() => props.organizer?.kept_projects ?? []);
+const keptFestivals = computed(() => props.organizer?.kept_collections ?? []);
 const tabs = computed(() => [{ id: 'events', name: 'Events' }]);
 
 // Show runs live inside the list now (see listRows), not in a tab of their own.

@@ -65,6 +65,16 @@
     </url>
     @endforeach
 
+    <!-- Festivals -->
+    @foreach ($collections as $collection)
+    <url>
+        <loc>{{ url($collection->publicPath()) }}</loc>
+        <lastmod>{{ $collection->updated_at->toIso8601String() }}</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.7</priority>
+    </url>
+    @endforeach
+
     <!-- Venues -->
     @foreach ($venues as $venue)
     <url>

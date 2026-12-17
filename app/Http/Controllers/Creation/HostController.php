@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Creation;
 
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Models\EventCollection;
 use App\Models\Organizer;
 use App\Models\Project;
 use App\Models\ProjectLinkRequest;
@@ -104,6 +105,16 @@ class HostController extends Controller
                 ...$project->only(['id', 'name', 'slug', 'pending_requests', 'runs_count']),
                 'renaming' => $project->renaming > 0,
                 'largeImagePath' => $project->largeImagePath ?? $project->first_run_image,
+            ])
+            ->values());
+
+        // The festival pages this company keeps, for the dashboard's link.
+        $organizer?->setAttribute('kept_collections', EventCollection::where('editor_organizer_id', $organizer->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'slug', 'largeImagePath'])
+            ->map(fn (EventCollection $collection) => [
+                ...$collection->only(['id', 'name', 'slug', 'largeImagePath']),
+                'edit_url' => '/hosting/'.EventCollection::PATH_PREFIX.'/'.$collection->slug.'/edit',
             ])
             ->values());
 

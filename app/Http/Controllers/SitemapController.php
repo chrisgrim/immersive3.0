@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Curated\Community;
 use App\Models\Curated\Post;
 use App\Models\Event;
+use App\Models\EventCollection;
 use App\Models\Organizer;
 use App\Models\Project;
 use App\Models\Venue;
@@ -53,6 +54,12 @@ class SitemapController extends Controller
         $projects = Project::whereHas('runs', fn ($query) => $query->where('status', Event::STATUS_PUBLISHED))
             ->get(['id', 'slug', 'updated_at']);
 
+        // Exactly the pages CollectionController::show opens to visitors: a
+        // festival with a published listing in one of its editions.
+        $collections = EventCollection::query()
+            ->whereHas('editions.events', fn ($query) => $query->where('status', Event::STATUS_PUBLISHED))
+            ->get(['id', 'slug', 'updated_at']);
+
         // Exactly the pages VenueController::show opens.
         $venues = Venue::where('status', Venue::APPROVED)
             ->whereNull('merged_into_id')
@@ -96,6 +103,7 @@ class SitemapController extends Controller
             'pastEvents' => $pastEvents,
             'projects' => $projects,
             'venues' => $venues,
+            'collections' => $collections,
             'organizers' => $organizers,
             'communities' => $communities,
             'posts' => $posts,

@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\AccountSettingsController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\Creation\EventCreditController;
 use App\Http\Controllers\Creation\EventLinkRequestController;
+use App\Http\Controllers\Creation\HostCollectionController;
 use App\Http\Controllers\Creation\HostController;
 use App\Http\Controllers\Creation\HostEventController;
 use App\Http\Controllers\Creation\HostProjectController;
@@ -17,6 +19,7 @@ use App\Http\Controllers\Search\ListingsController;
 use App\Http\Controllers\User\ConversationsController;
 use App\Http\Controllers\User\ProfilesController;
 use App\Http\Controllers\VenueController;
+use App\Models\EventCollection;
 use App\Models\SlugRedirect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -52,6 +55,9 @@ Route::GET('/organizers/{organizer}', [OrganizerController::class, 'show'])
     ->name('organizers.show');
 
 Route::GET('/venues/{venue}', [VenueController::class, 'show'])->name('venues.show');
+// A festival's page (the code says collection; people never see that word).
+// The address is spelled once, in EventCollection::PATH_PREFIX.
+Route::GET('/'.EventCollection::PATH_PREFIX.'/{slug}', [CollectionController::class, 'show'])->name('series.show');
 
 // Redirect singular versions to plural with 301 redirects
 Route::GET('/event/{slug}', function ($slug) {
@@ -221,6 +227,22 @@ Route::middleware(['auth'])->group(function () {
                 });
                 // The old address, from emails sent before the rename.
                 Route::redirect('/projects/{slug}/edit', '/hosting/show-runs/{slug}/edit', 301)->name('projects.old-edit');
+
+                // Festival pages (collections in the code): the team of the
+                // organizer that keeps one, and staff (EventCollectionPolicy::edit).
+                Route::prefix(EventCollection::PATH_PREFIX)->name('collections.')->controller(HostCollectionController::class)->middleware('can:edit,collection')->group(function () {
+                    Route::GET('/{collection}/edit', 'edit')->name('edit');
+                    Route::POST('/{collection}', 'update')->name('update');
+                    Route::POST('/{collection}/photos', 'photos')->name('photos');
+                    Route::GET('/{collection}/events', 'searchEvents')->name('events.search');
+                    Route::POST('/{collection}/editions', 'storeEdition')->name('editions.store');
+                    Route::POST('/{collection}/editions/{edition}', 'updateEdition')->name('editions.update');
+                    Route::DELETE('/{collection}/editions/{edition}', 'destroyEdition')->name('editions.destroy');
+                    Route::POST('/{collection}/editions/{edition}/current', 'makeCurrent')->name('editions.current');
+                    Route::POST('/{collection}/editions/{edition}/events', 'addEvent')->name('editions.events.store');
+                    Route::POST('/{collection}/editions/{edition}/order', 'orderEvents')->name('editions.events.order');
+                    Route::DELETE('/{collection}/editions/{edition}/events/{event}', 'removeEvent')->whereNumber('event')->name('editions.events.destroy');
+                });
             });
 
             // Outside can:host too: curators add cast to any run and are on

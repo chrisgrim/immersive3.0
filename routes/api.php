@@ -9,10 +9,11 @@ use App\Http\Controllers\Admin\AdminAdvisoryController;
 use App\Http\Controllers\Admin\AdminArtistController;
 // Controller Imports - Search
 use App\Http\Controllers\Admin\AdminCategoryController;
+use App\Http\Controllers\Admin\AdminCollectionController;
 use App\Http\Controllers\Admin\AdminCommunityController;
 use App\Http\Controllers\Admin\AdminCreditController;
-use App\Http\Controllers\Admin\AdminDocksController;
 // Controller Imports - Admin
+use App\Http\Controllers\Admin\AdminDocksController;
 use App\Http\Controllers\Admin\AdminEventController;
 use App\Http\Controllers\Admin\AdminEventSuggestionController;
 use App\Http\Controllers\Admin\AdminGenreController;
@@ -519,6 +520,14 @@ Route::middleware(['auth:sanctum', 'moderator', 'throttle:600,1,api351:'])->grou
             Route::PATCH('/projects/{project}', 'update');
             Route::POST('/projects/{project}/merge', 'merge');
             Route::POST('/projects/{project}/dissolve', 'dissolve');
+        });
+
+        // Festival pages (collections): made by admins, handed to an organizer to keep
+        Route::controller(AdminCollectionController::class)->group(function () {
+            Route::GET('/collections', 'index');
+            Route::POST('/collections', 'store');
+            Route::PATCH('/collections/{collection}', 'update');
+            Route::DELETE('/collections/{collection}', 'destroy');
         });
 
         Route::controller(AdminLinkRequestController::class)->group(function () {

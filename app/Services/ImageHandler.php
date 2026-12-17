@@ -371,6 +371,7 @@ class ImageHandler
             || $pointsHere(\App\Models\Event::withoutGlobalScopes()->withTrashed(), 'largeImagePath')->exists()
             || $pointsHere(\App\Models\Organizer::withoutGlobalScopes(), 'largeImagePath')->exists()
             || $pointsHere(\App\Models\Project::withTrashed(), 'largeImagePath')->exists()
+            || $pointsHere(\App\Models\EventCollection::withTrashed(), 'largeImagePath')->exists()
             || $pointsHere(\App\Models\Venue::query(), 'largeImagePath')->exists();
 
         if ($inUse) {

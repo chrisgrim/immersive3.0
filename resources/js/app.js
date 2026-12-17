@@ -183,6 +183,7 @@ app.component('vue-api-tokens', defineAsyncComponent(() => import('./PageCompone
 app.component('vue-inbox', defineAsyncComponent(() => import('./PageComponents/Messaging/inbox.vue')));
 app.component('vue-admin', defineAsyncComponent(() => import('./PageComponents/Admin/index.vue')));
 app.component('vue-project-edit', defineAsyncComponent(() => import('./PageComponents/Projects/project-edit.vue')));
+app.component('vue-collection-edit', defineAsyncComponent(() => import('./PageComponents/Collections/collection-edit.vue')));
 app.component('vue-venue-edit', defineAsyncComponent(() => import('./PageComponents/Projects/venue-edit.vue')));
 app.component('vue-venue-create', defineAsyncComponent(() => import('./PageComponents/Venues/venue-create.vue')));
 app.component('vue-venue-amenities', defineAsyncComponent(() => import('./PageComponents/Venues/venue-amenities.vue')));
