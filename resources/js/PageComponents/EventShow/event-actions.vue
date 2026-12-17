@@ -20,6 +20,57 @@
             <span class="hidden md:inline">{{ favorited ? 'Saved' : 'Save' }}</span>
         </button>
 
+        <!-- Admins only: the event's featured rank on What's New
+             (config/featured.php). The star shows the current rank; the
+             pop-up sets any rank, say 3 to drop it or 5 to restart the clock. -->
+        <div v-if="isAdmin" class="relative" data-featured-control>
+            <button
+                type="button"
+                :aria-expanded="showFeaturedMenu"
+                aria-haspopup="dialog"
+                :disabled="featuredPending"
+                class="flex items-center gap-2 text-lg font-medium text-black hover:underline"
+                @click="toggleFeaturedMenu"
+            >
+                <component :is="featuredRank > 0 ? RiStarFill : RiStarLine" class="w-8 h-8 md:w-6 md:h-6" :class="featuredRank > 0 && 'text-yellow-500'" />
+                <span class="hidden md:inline">{{ featuredRank > 0 ? `Featured ${featuredRank}` : 'Feature' }}</span>
+            </button>
+
+            <div
+                v-if="showFeaturedMenu"
+                v-click-outside="closeFeaturedMenu"
+                role="dialog"
+                aria-label="Featured rank"
+                class="absolute left-0 top-full mt-2 w-[28rem] max-w-[90vw] bg-white border border-neutral-200 rounded-3xl shadow-custom-1 p-8 z-50"
+            >
+                <p class="text-2.5xl md:text-2xl font-semibold">Featured rank</p>
+                <p class="text-xl md:text-lg leading-snug text-neutral-500 mt-1">
+                    Featured events open What's New, highest rank first. A rank drops one point every {{ decayDays }} days; setting it restarts that clock. 0 is not featured.
+                </p>
+                <!-- Embargoed or still in review: the server keeps the rank
+                     and starts the clock at publication (SetFeaturedRank). -->
+                <p v-if="event.status !== 'p'" data-featured-waiting class="text-xl md:text-lg leading-snug text-neutral-500 mt-2">
+                    This listing is not public yet: the rank is kept and its clock starts when it goes live.
+                </p>
+                <div class="flex flex-wrap gap-3 mt-6">
+                    <button
+                        v-for="n in ranks"
+                        :key="n"
+                        type="button"
+                        :aria-pressed="n === featuredRank"
+                        :aria-label="n === 0 ? 'Not featured' : `Rank ${n}`"
+                        :disabled="featuredPending"
+                        class="w-14 h-14 md:w-12 md:h-12 rounded-full border text-xl md:text-lg font-medium transition-colors"
+                        :class="n === featuredRank ? 'bg-black text-white border-black' : 'bg-white text-black border-neutral-300 hover:bg-neutral-100'"
+                        @click="chooseFeaturedRank(n)"
+                    >
+                        {{ n }}
+                    </button>
+                </div>
+                <p v-if="featuredError" class="text-lg text-red-600 mt-4">{{ featuredError }}</p>
+            </div>
+        </div>
+
         <!-- "Show has been liked!" confirmation + get-updates toggle — only
              shown right after a fresh like, not on every subsequent visit
              (matches Airbnb's Save/Unsave being a silent toggle otherwise). -->
@@ -57,9 +108,10 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import { RiShareBoxLine, RiHeart3Line, RiHeart3Fill, RiCloseLine } from '@remixicon/vue';
+import { ref, computed, watch } from 'vue';
+import { RiShareBoxLine, RiHeart3Line, RiHeart3Fill, RiCloseLine, RiStarLine, RiStarFill } from '@remixicon/vue';
 import PreferenceToggle from '@/GlobalComponents/preference-toggle.vue';
+import { useFeaturedRank } from '@/composables/useFeaturedRank';
 
 const props = defineProps({
     event: { type: Object, required: true },
@@ -121,6 +173,50 @@ const onLikeClick = async () => {
         console.error('[event-actions] failed to update favorite state', error);
     } finally {
         pending.value = false;
+    }
+};
+
+// ----- Featured rank (admins) -----
+const isAdmin = computed(() => !!currentUser.value?.isAdmin);
+const { ranks, decayDays, setRank } = useFeaturedRank();
+
+const featuredRank = ref(Number(props.event.featured_rank) || 0);
+const featuredPending = ref(false);
+const featuredError = ref(null);
+const showFeaturedMenu = ref(false);
+
+watch(() => props.event.featured_rank, (value) => {
+    if (!featuredPending.value) {
+        featuredRank.value = Number(value) || 0;
+    }
+});
+
+const toggleFeaturedMenu = () => {
+    showFeaturedMenu.value = !showFeaturedMenu.value;
+    featuredError.value = null;
+};
+
+const closeFeaturedMenu = () => {
+    showFeaturedMenu.value = false;
+};
+
+const chooseFeaturedRank = async (rank) => {
+    if (featuredPending.value) return;
+
+    const previous = featuredRank.value;
+    featuredRank.value = rank; // optimistic
+    featuredPending.value = true;
+    featuredError.value = null;
+
+    try {
+        featuredRank.value = await setRank(props.event.slug, rank);
+        closeFeaturedMenu();
+    } catch (error) {
+        featuredRank.value = previous; // revert
+        featuredError.value = error.response?.data?.message || 'Could not save the rank. Please try again.';
+        console.error('[event-actions] failed to update featured rank', error);
+    } finally {
+        featuredPending.value = false;
     }
 };
 

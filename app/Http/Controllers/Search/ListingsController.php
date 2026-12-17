@@ -450,9 +450,13 @@ class ListingsController extends Controller
      */
     private function resultsPayload($query, int $page, ?int $window): array
     {
+        // Featured events first (an admin's star, config/featured.php),
+        // highest rank on top, then newest approved first; the same order
+        // whether or not the search is filtered. The map's pins keep plain
+        // approval order (mapPins): a pin has no position to be featured in.
         $builder = Event::searchQuery($query)
             ->load(['genres', 'category', 'location', 'attendanceType', 'currentUserFavorite', 'remotelocations'])
-            ->sortRaw(['published_at' => 'desc']);
+            ->sortRaw(Event::featuredFirstSort());
 
         $results = SearchGuard::run(fn () => $window
             ? $builder->paginate(self::PER_PAGE * $window, 'page', 1)
@@ -519,8 +523,9 @@ class ListingsController extends Controller
     private function mapPins(array $searchFilters, array $locationFilters, $boundaryFilter, Request $request, bool $applyGeoFilter): array
     {
         $ids = SearchGuard::run(fn () => Event::searchQuery($this->buildMapPinsQuery($searchFilters, $locationFilters, $boundaryFilter, $request, $applyGeoFilter))
-            // Same order as the list, so if the cap ever bites it drops the
-            // oldest listings, not an arbitrary set.
+            // Approval order (the list's order without its featured-first
+            // key), so if the cap ever bites it drops the oldest listings,
+            // not an arbitrary set.
             ->sortRaw(['published_at' => 'desc'])
             ->size(self::MAX_MAP_PINS)
             ->sourceRaw(false)

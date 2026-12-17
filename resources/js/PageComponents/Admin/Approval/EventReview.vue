@@ -518,9 +518,30 @@
                     </div>
                 </button>
 
+                <!-- Approve and Feature (admins): the same approval, and the
+                     listing opens What's New at the top featured rank.
+                     Immediately left of Approve, which stays furthest right. -->
+                <button
+                    v-if="isAdmin"
+                    data-approve-feature
+                    @click="onApprove(true)"
+                    :disabled="processing"
+                    :class="{
+                        'px-6 py-3 rounded-lg transition-colors border border-black': true,
+                        'bg-white text-black hover:bg-gray-100': !processing,
+                        'bg-gray-300 text-gray-500 cursor-not-allowed': processing
+                    }"
+                >
+                    <div class="flex items-center justify-center gap-2">
+                        <LoadingSpinner v-if="isApprovingFeatured" />
+                        <RiStarFill v-else class="w-5 h-5 text-yellow-500" />
+                        {{ isApprovingFeatured ? 'Approving...' : 'Approve and Feature' }}
+                    </div>
+                </button>
+
                 <!-- Approve Button -->
                 <button
-                    @click="onApprove"
+                    @click="onApprove()"
                     :disabled="processing"
                     :class="{
                         'px-6 py-3 rounded-lg transition-colors': true,
@@ -605,7 +626,8 @@ import {
     RiTwitterLine,
     RiInstagramLine,
     RiFacebookBoxLine,
-    RiPatreonLine 
+    RiPatreonLine,
+    RiStarFill,
 } from '@remixicon/vue';
 import LoadingSpinner from '@/GlobalComponents/loading-spinner.vue';
 import { formatPrice } from '@/composables/useCurrency';
@@ -713,8 +735,13 @@ const rejectionReason = ref('');
 const processing = ref(false);
 const isRejecting = ref(false);
 const isApproving = ref(false);
+const isApprovingFeatured = ref(false);
 const isDuplicating = ref(false);
 const linkPanel = ref(null);
+
+// Featuring is the publisher's call: only an admin account sees the button
+// (the server refuses the flag from anyone else, EventPolicy::feature).
+const isAdmin = computed(() => !!window.Laravel?.user?.isAdmin);
 
 const runTypeLabel = (type) => ({
     workshop: 'Workshop',
@@ -752,12 +779,19 @@ const confirmReject = async () => {
     }
 };
 
-const onApprove = async () => {
+// Approve, or (feature === true, admins) approve and feature: one request,
+// the same endpoint, `feature: true` alongside any link decision.
+const onApprove = async (feature = false) => {
+    const withFeature = feature === true;
     try {
         processing.value = true;
-        isApproving.value = true;
+        isApproving.value = !withFeature;
+        isApprovingFeatured.value = withFeature;
         const link = linkPanel.value?.decision;
-        await axios.post(`/api/admin/approve/events/${props.event.slug}/approve`, link ? { link } : {});
+        await axios.post(`/api/admin/approve/events/${props.event.slug}/approve`, {
+            ...(link ? { link } : {}),
+            ...(withFeature ? { feature: true } : {}),
+        });
         window.location.href = '/admin/dashboard?view=approve-events';
     } catch (error) {
         console.error('Error approving event:', error);
@@ -768,6 +802,7 @@ const onApprove = async () => {
     } finally {
         processing.value = false;
         isApproving.value = false;
+        isApprovingFeatured.value = false;
     }
 };
 

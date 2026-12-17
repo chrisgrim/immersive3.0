@@ -74,6 +74,17 @@ class EventPolicy
     }
 
     /**
+     * Set an event's featured rank on What's New (the star, the event page's
+     * pop-up, Approve and Feature). Admins only: curation is the publisher's
+     * call, not a moderator's. Credential-aware through isAdmin(), so an
+     * assistant token needs moderator powers too.
+     */
+    public function feature(User $user, Event $event): bool
+    {
+        return $user->isAdmin();
+    }
+
+    /**
      * Determine if the user can duplicate the event.
      */
     public function duplicate(User $user, Event $event): bool

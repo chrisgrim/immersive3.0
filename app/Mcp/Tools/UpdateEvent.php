@@ -40,6 +40,8 @@ class UpdateEvent extends Tool
         'status', 'images', 'ranks', 'currentImages', 'deletedImages', 'archived', 'closingDate', 'published_at', 'rank', 'slug',
         // A run's own name, run type and festival left the website's form: genres (tags) cover them.
         'edition', 'run_type', 'festival',
+        // The featured rank on What's New is an admin's call, on the website (SetFeaturedRank).
+        'featured_rank', 'featured_decay_at',
     ];
 
     /**
@@ -62,6 +64,8 @@ class UpdateEvent extends Tool
         'edition' => 'a run has no separate subtitle any more: put what tells it apart in the event name, e.g. "7 Paintings (Texas)"',
         'run_type' => 'run types (premiere, workshop) are no longer kept: say it in the description, or pick genres that fit',
         'festival' => 'festivals are no longer a separate field: say it in the description, or pick genres that fit',
+        'featured_rank' => 'featuring an event on What\'s New is done by an admin on the website (the star on its card)',
+        'featured_decay_at' => 'the featured clock is set by featuring the event on the website',
     ];
 
     /**

@@ -508,6 +508,10 @@ Route::middleware(['auth:sanctum', 'moderator', 'throttle:600,1,api351:'])->grou
         Route::controller(AdminEventController::class)->group(function () {
             Route::GET('/events/{event}', 'show');
             Route::GET('/events/{event}/date-history', 'dateHistory');
+            // The featured rank on What's New (the star, the event page's
+            // pop-up). Admins only, by the policy: a moderator gets 403.
+            Route::PATCH('/events/{event}/featured', 'setFeatured')
+                ->middleware(['can:feature,event']);
             Route::POST('/events/{event}/duplicate', [HostEventController::class, 'duplicate'])
                 ->middleware(['can:moderate,App\Models\Event']);
         });

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Admin\SetFeaturedRank;
 use App\Actions\Projects\LinkEventToProject;
 use App\Actions\Projects\RequestLink;
 use App\Actions\Projects\TellKeeper;
@@ -79,6 +80,8 @@ class Event extends Model
         'showtype_config' => 'array',
         'show_history' => 'array',
         'held_for_staff' => 'boolean',
+        'featured_rank' => 'integer',
+        'featured_decay_at' => 'datetime',
     ];
 
     protected $fillable = [
@@ -235,6 +238,18 @@ class Event extends Model
                     report($e);
                 }
             });
+        });
+
+        // Published, by whichever path (approval, the embargo publisher, an
+        // edit lifting the embargo, an admin status edit): a featured
+        // listing's clock starts now, not while it was hidden (an admin's
+        // "Approve and Feature" on an embargoed listing keeps the rank and
+        // waits for this). See SetFeaturedRank.
+        static::saved(function (Event $event) {
+            if ($event->wasChanged('status') && $event->status === self::STATUS_PUBLISHED
+                && $event->getOriginal('status') !== self::STATUS_PUBLISHED) {
+                app(SetFeaturedRank::class)->startClock($event);
+            }
         });
 
         // scopeStillRunning caches the timezones in use; a zone it has not
@@ -655,6 +670,10 @@ class Event extends Model
             'status' => $this->status,
             'showtype' => $this->showtype,
             'rank' => $this->rank,
+            // An admin's featured rank (config/featured.php): the listing
+            // sorts on it first (featuredFirstSort). Always an integer, so an
+            // unfeatured event is 0 in the index as well as in the table.
+            'featured_rank' => (int) $this->featured_rank,
             'category_id' => $this->category_id,
             'attendance_type_id' => $this->attendance_type_id,
             'location_latlon' => $location,  // Will be null if no valid coordinates
@@ -964,6 +983,31 @@ class Event extends Model
             ->should(Query::term()->field('status')->value(self::STATUS_PUBLISHED))
             ->should(Query::bool()->mustNot(Query::exists()->field('status')))
             ->minimumShouldMatch(1);
+    }
+
+    /**
+     * The search listing's order (What's New): featured events first,
+     * highest rank on top, then approval order; events of one rank, and
+     * everything unfeatured, newest approved first. The raw sort for
+     * Elastic Scout Driver Plus's sortRaw().
+     *
+     * `missing: 0` reads a document indexed before featured_rank existed as
+     * unfeatured, which it is; `unmapped_type` keeps the sort from failing
+     * on an index whose mapping has not had elastic:migrate yet (`long`,
+     * the type the mapping migration and dynamic detection both give).
+     */
+    public static function featuredFirstSort(): array
+    {
+        return [
+            ['featured_rank' => ['order' => 'desc', 'missing' => 0, 'unmapped_type' => 'long']],
+            ['published_at' => 'desc'],
+        ];
+    }
+
+    /** Featured by an admin (config/featured.php), whatever the rank. */
+    public function isFeatured(): bool
+    {
+        return (int) $this->featured_rank > 0;
     }
 
     /**
@@ -1600,8 +1644,9 @@ class Event extends Model
             // A copy is its own run: it asks to join the show (below), and a
             // copy of a world premiere at SXSW is neither. special_thanks copies.
             // Nor an old go-live date or the "already told followers" stamps:
-            // those belong to the event they were set for.
-            $newEvent = $this->replicate(['location_latlon', 'ticketUrl', 'price_range', 'closingDate', 'show_times', 'showtype', 'show_history', 'project_id', 'instance_slug', 'edition', 'run_type', 'festival', 'embargo_date', 'organizer_notified_at', 'notified_new_dates_at']);
+            // those belong to the event they were set for. Nor an admin's
+            // featured rank: the copy starts unfeatured like any new listing.
+            $newEvent = $this->replicate(['location_latlon', 'ticketUrl', 'price_range', 'closingDate', 'show_times', 'showtype', 'show_history', 'project_id', 'instance_slug', 'edition', 'run_type', 'festival', 'embargo_date', 'organizer_notified_at', 'notified_new_dates_at', 'featured_rank', 'featured_decay_at']);
             $newEvent->slug = static::placeholderSlug();
             // The copy is credited to whoever made it (the admin "Submitted by"
             // column), not to the author of the event it was copied from.

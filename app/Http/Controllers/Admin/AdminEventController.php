@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Admin\ModerateSubmission;
+use App\Actions\Admin\SetFeaturedRank;
 use App\Actions\Projects\LinkEventToProject;
 use App\Actions\Projects\LinkReview;
 use App\Http\Controllers\Controller;
@@ -357,8 +358,17 @@ class AdminEventController extends Controller
 
         $link = $this->validatedLink($request, $event);
 
+        // "Approve and Feature": the same approval, plus the top featured
+        // rank (SetFeaturedRank). Admins only, decided before anything
+        // changes, so a moderator's request with the flag does nothing.
+        $request->validate(['feature' => ['sometimes', 'boolean']]);
+        $feature = $request->boolean('feature');
+        if ($feature) {
+            $this->authorize('feature', $event);
+        }
+
         try {
-            $status = DB::transaction(function () use ($event, $link, $request) {
+            $status = DB::transaction(function () use ($event, $link, $request, $feature) {
                 // Approve organizer if not already approved
                 if ($event->organizer->status !== 'p') {
                     $event->organizer->update(['status' => 'p']);
@@ -400,6 +410,12 @@ class AdminEventController extends Controller
                 ]);
 
                 $this->applyLink($event, $link, $request->user());
+
+                // Inside the transaction like the link: a failure undoes the
+                // whole approval rather than leaving it approved but unfeatured.
+                if ($feature) {
+                    app(SetFeaturedRank::class)->feature($event, $request->user());
+                }
 
                 return $status;
             });
@@ -447,6 +463,28 @@ class AdminEventController extends Controller
                 'message' => 'Error approving event. Please try again.',
             ], 500);
         }
+    }
+
+    /**
+     * The featured rank on What's New (config/featured.php): the star on a
+     * card sends the top rank or 0, the event page's pop-up any value
+     * between. Admins only, by the route's policy check (EventPolicy::feature).
+     * Answers the saved rank and the clock, plus the range for the client.
+     */
+    public function setFeatured(Event $event, Request $request, SetFeaturedRank $featured)
+    {
+        $validated = $request->validate([
+            'rank' => ['required', 'integer', 'min:0', 'max:'.SetFeaturedRank::maxRank()],
+        ]);
+
+        $featured->handle($event, (int) $validated['rank'], $request->user());
+
+        return response()->json([
+            'featured_rank' => (int) $event->featured_rank,
+            'featured_decay_at' => $event->featured_decay_at?->toIso8601String(),
+            'max_rank' => SetFeaturedRank::maxRank(),
+            'decay_days' => SetFeaturedRank::decayDays(),
+        ]);
     }
 
     /** @return array{action: string, pending: ?ProjectLinkRequest, target: Project|Event|null, maker: ?Organizer, slug: ?string, note: ?string}|null */

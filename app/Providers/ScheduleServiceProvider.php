@@ -76,6 +76,14 @@ class ScheduleServiceProvider extends ServiceProvider
                 ->then(fn () => \Illuminate\Support\Facades\Artisan::call('ei:analytics-warm'))
                 ->when(fn () => \App\Support\Google\SearchConsole::configured());
 
+            // Featured events lose a point every few days (config/featured.php).
+            // Hourly: the query reads only featured rows whose clock is due,
+            // and the command writes to the log only when one changed.
+            $schedule->command('ei:decay-featured')
+                ->hourlyAt(25)
+                ->withoutOverlapping()
+                ->appendOutputTo(storage_path('logs/featured-decay.log'));
+
             // Drafts made by "New event" and never filled in at all, after 3 days.
             // Every removed id goes to the log.
             $schedule->command('ei:prune-blank-drafts')

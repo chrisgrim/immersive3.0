@@ -13,6 +13,9 @@
             class="relative flex flex-col group w-full min-w-0">
             <!-- A show on an organizer's page is a page, not a listing to save. -->
             <favorite-event v-if="!card.show" :user="user" :event="card" />
+            <!-- The admin's featured star, top-left (a show card puts its
+                 badges there instead). Renders nothing for anyone else. -->
+            <featured-star v-if="!card.show" :user="user" :event="card" />
             <a
                 :href="getUrl(card)"
                 class="block h-full flex flex-col"
@@ -116,6 +119,7 @@
 <script setup>
 import { defineProps, defineEmits, computed } from 'vue'
 import FavoriteEvent from '@/GlobalComponents/favorite-event.vue'
+import FeaturedStar from '@/GlobalComponents/featured-star.vue'
 import { trackSearchClick } from '@/composables/useAnalytics'
 
 const props = defineProps({
