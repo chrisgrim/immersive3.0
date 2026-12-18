@@ -546,7 +546,7 @@
                         {{-- No images layout --}}
                         <div class="relative w-full m-auto px-10 mt-12 lg-air:px-16 2xl-air:px-32 max-w-screen-xl">
                             <div class="md:flex md:gap-32">
-                                <div class="flex-grow">
+                                <div class="flex-grow min-w-0">
                                     <div>
                                         @include('events.show.header-old')
                                         @include('events.show.about')
@@ -712,7 +712,7 @@
 
                             {{-- Bottom section with about/details and purchase --}}
                             <div class="md:flex md:gap-40 pt-16 border-t border-neutral-200">
-                                <div class="flex-grow">
+                                <div class="flex-grow min-w-0">
                                     <div class="">
                                         @include('events.show.about')
                                         @if ($event->eventreviews && count($event->eventreviews) > 0)
