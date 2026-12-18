@@ -268,6 +268,26 @@ class HostCollectionController extends Controller
     /** @return array<string, mixed> */
     private function listing(Event $event): array
     {
+        // A show that has gone off the site since it was picked (embargoed
+        // again, back in review) belongs to its own organizer until it is
+        // public: a festival's keepers see only that it is there, never its
+        // new name, words, dates or picture, unless they can manage it.
+        if ($event->status !== 'p' && ! request()->user()?->can('manage', $event)) {
+            return [
+                'id' => $event->id,
+                'name' => null,
+                'slug' => null,
+                'status' => $event->status,
+                'public_url' => null,
+                'organizer' => null,
+                'tag_line' => null,
+                'place' => null,
+                'dates' => null,
+                'image' => null,
+                'hidden' => true,
+            ];
+        }
+
         $row = RunRow::for($event);
 
         return [

@@ -7,7 +7,9 @@
     $url = url($collection->publicPath());
     $image = $page['image'] ? config('app.image_url').$page['image'] : null;
     $intro = $collection->intro ? \App\Support\VueSafe::html(Purifier::clean($collection->intro, 'blurb')) : null;
-    $description = $collection->intro ? \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/u', ' ', strip_tags($collection->intro))), 160) : null;
+    // The intro is stored as HTML (its & is &amp;): the plain text of it, so
+    // the meta tag (escaped once by Blade) and the JSON-LD (by @json) are right.
+    $description = $collection->intro ? \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($collection->intro), ENT_QUOTES | ENT_HTML5, 'UTF-8'))), 160) : null;
     $current = $page['current'];
     $subEvents = collect($current['shows'] ?? [])
         ->reject(fn ($run) => ($run['in_person'] ?? true) && ! $run['place'])

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\EventCollection;
 use App\Models\Organizer;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -40,25 +41,30 @@ class AdminCollectionController extends Controller
             'slug' => ['nullable', 'string', 'max:255', 'regex:'.EventCollection::SLUG_PATTERN],
         ]);
 
-        $collection = DB::transaction(function () use ($validated, $request) {
-            $slug = ! empty($validated['slug']) ? $validated['slug'] : EventCollection::uniqueSlug($validated['name']);
+        $slug = ! empty($validated['slug']) ? $validated['slug'] : EventCollection::uniqueSlug($validated['name']);
 
-            if (EventCollection::slugTaken($slug)) {
-                throw ValidationException::withMessages(['slug' => "The address \"{$slug}\" is taken."]);
-            }
+        try {
+            $collection = DB::transaction(function () use ($validated, $request, $slug) {
+                if (EventCollection::slugTaken($slug)) {
+                    throw ValidationException::withMessages(['slug' => self::taken($slug)]);
+                }
 
-            $collection = EventCollection::create([
-                'kind' => $validated['kind'] ?? EventCollection::KIND_FESTIVAL,
-                'name' => trim($validated['name']),
-                'slug' => $slug,
-                'editor_organizer_id' => $validated['editor_organizer_id'] ?? null,
-                'created_by' => $request->user()->id,
-            ]);
+                $collection = EventCollection::create([
+                    'kind' => $validated['kind'] ?? EventCollection::KIND_FESTIVAL,
+                    'name' => trim($validated['name']),
+                    'slug' => $slug,
+                    'editor_organizer_id' => $validated['editor_organizer_id'] ?? null,
+                    'created_by' => $request->user()->id,
+                ]);
 
-            AuditLog::record($collection, 'collection.created', $request->user(), ['editor_organizer_id' => $collection->editor_organizer_id]);
+                AuditLog::record($collection, 'collection.created', $request->user(), ['editor_organizer_id' => $collection->editor_organizer_id]);
 
-            return $collection;
-        });
+                return $collection;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Two admins at once: the second finds the address taken after all.
+            throw ValidationException::withMessages(['slug' => self::taken($slug)]);
+        }
 
         return response()->json(['collection' => $this->present($collection->load('editor:id,name')->loadCount('editions'))], 201);
     }
@@ -74,22 +80,45 @@ class AdminCollectionController extends Controller
             'slug' => ['sometimes', 'required', 'string', 'max:255', 'regex:'.EventCollection::SLUG_PATTERN],
         ]);
 
-        if (isset($validated['slug']) && $validated['slug'] !== $collection->slug && EventCollection::slugTaken($validated['slug'], $collection->id)) {
-            throw ValidationException::withMessages(['slug' => "The address \"{$validated['slug']}\" is taken."]);
+        if (isset($validated['name'])) {
+            $validated['name'] = trim($validated['name']);
         }
 
         if (isset($validated['editor_organizer_id']) && ! Organizer::whereKey($validated['editor_organizer_id'])->exists()) {
             throw ValidationException::withMessages(['editor_organizer_id' => 'That organizer does not exist.']);
         }
 
-        $before = $collection->only(array_keys($validated));
-        $collection->update($validated);
+        try {
+            // One transaction under a lock on the row: the address check, the
+            // write, the redirect the updated hook keeps for the old address
+            // and the audit row land together, and two admins' edits queue up.
+            $collection = DB::transaction(function () use ($request, $validated, $collection) {
+                $collection = EventCollection::whereKey($collection->id)->lockForUpdate()->firstOrFail();
 
-        if ($collection->wasChanged()) {
-            AuditLog::record($collection, 'collection.updated', $request->user(), ['before' => $before, 'after' => $collection->only(array_keys($validated))]);
+                if (isset($validated['slug']) && $validated['slug'] !== $collection->slug && EventCollection::slugTaken($validated['slug'], $collection->id)) {
+                    throw ValidationException::withMessages(['slug' => self::taken($validated['slug'])]);
+                }
+
+                $before = $collection->only(array_keys($validated));
+                $collection->update($validated);
+
+                if ($collection->wasChanged()) {
+                    AuditLog::record($collection, 'collection.updated', $request->user(), ['before' => $before, 'after' => $collection->only(array_keys($validated))]);
+                }
+
+                return $collection;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Two admins at once: the second finds the address taken after all.
+            throw ValidationException::withMessages(['slug' => self::taken($validated['slug'] ?? $collection->slug)]);
         }
 
         return response()->json(['collection' => $this->present($collection->load('editor:id,name')->loadCount('editions'))]);
+    }
+
+    private static function taken(string $slug): string
+    {
+        return "The address \"{$slug}\" is taken.";
     }
 
     /** Taken off the site; its editions and picks stay with the soft-deleted row, so a restore is possible. */

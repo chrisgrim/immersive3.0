@@ -149,6 +149,21 @@ test('deleteOrganizer soft-deletes its events detaches users and removes the org
     expect(\Illuminate\Support\Facades\DB::table('organizer_followers')->where('organizer_id', $org->id)->count())->toBe(0);
 });
 
+test('deleteOrganizer leaves the festivals it kept to staff: their keeper is cleared, deleted ones included, and others are untouched', function () {
+    $org = Organizer::factory()->create(['user_id' => $this->owner->id]);
+    $kept = \App\Models\EventCollection::factory()->create(['editor_organizer_id' => $org->id]);
+    $trashed = \App\Models\EventCollection::factory()->create(['editor_organizer_id' => $org->id]);
+    $trashed->delete();
+    $other = \App\Models\EventCollection::factory()->create();
+
+    $org->deleteOrganizer($org);
+
+    expect(Organizer::find($org->id))->toBeNull()
+        ->and($kept->fresh()->editor_organizer_id)->toBeNull()
+        ->and(\App\Models\EventCollection::withTrashed()->find($trashed->id)->editor_organizer_id)->toBeNull()
+        ->and($other->fresh()->editor_organizer_id)->toBe($other->editor_organizer_id);
+});
+
 // ----- scopeWithUserRole() -----
 
 test('withUserRole returns the query unchanged for an unauthenticated user', function () {

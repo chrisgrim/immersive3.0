@@ -37,7 +37,7 @@ test('the pop-up offers 0 to the configured maximum, the current rank pressed', 
     await control(wrapper).find('button').trigger('click');
 
     const choices = wrapper.findAll('[role="dialog"] button');
-    expect(choices.map((b) => b.text())).toEqual(['0', '1', '2', '3']);
+    expect(choices.map((b) => b.text())).toEqual(['Off', '1', '2', '3']);
     expect(choices[2].attributes('aria-pressed')).toBe('true');
     expect(wrapper.find('[role="dialog"]').text()).toContain('every 3 days');
 });

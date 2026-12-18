@@ -152,6 +152,7 @@
                                                 class="mt-6 space-y-3"
                                                 :animation="200"
                                                 ghost-class="opacity-40"
+                                                @start="holdOrder(edition)"
                                                 @end="reorder(edition)"
                                             >
                                                 <template #item="{ element }">
@@ -163,7 +164,8 @@
                                                             <img v-if="element.image" :src="`${imageUrl}${element.image}`" alt="" class="w-full h-full object-cover" />
                                                         </div>
                                                         <div class="min-w-0 flex-1">
-                                                            <a :href="element.public_url" target="_blank" class="text-2xl text-black hover:underline block truncate">{{ element.name }}</a>
+                                                            <a v-if="!element.hidden" :href="element.public_url" target="_blank" class="text-2xl text-black hover:underline block truncate">{{ element.name }}</a>
+                                                            <p v-else class="text-2xl text-neutral-500 block truncate">A show that isn't public right now</p>
                                                             <p class="text-neutral-500 truncate">{{ [element.organizer?.name, element.place, element.dates].filter(Boolean).join(' · ') }}</p>
                                                             <p v-if="element.status !== 'p'" class="text-[#b45309]">Not published: it stays off the page until it is.</p>
                                                         </div>
@@ -175,15 +177,17 @@
                                             </draggable>
                                             <p v-else class="mt-6 text-neutral-500">No shows in this edition yet.</p>
 
-                                            <!-- Add a show: search every published listing on EI. -->
-                                            <div class="mt-4 relative">
+                                            <!-- Add a show: search every published listing on EI. One
+                                                 search box's state, shared: focusing another edition's
+                                                 box starts clean, a click anywhere else folds the list. -->
+                                            <div class="mt-4 relative" v-click-outside="() => closePicker(edition.id)">
                                                 <input
                                                     :value="picking === edition.id ? keywords : ''"
                                                     type="search"
                                                     placeholder="Add a show: type its name"
                                                     autocomplete="off"
                                                     class="w-full p-3 border rounded-xl border-neutral-300 focus:border-[#222222]"
-                                                    @focus="picking = edition.id"
+                                                    @focus="pick(edition)"
                                                     @input="search(edition, $event.target.value)"
                                                     @keydown.esc="picking = null; results = []"
                                                 />
@@ -298,12 +302,14 @@ const show = (ok, text) => {
     setTimeout(() => { toast.value = null; }, ok ? 3000 : 5000);
 };
 
-const run = async (call, done) => {
+const run = async (call, done, resetsWords = false) => {
     busy.value = true;
     try {
         const response = await call();
         page.value = response.data;
-        Object.assign(form, formFrom(response.data));
+        // Only a save of the words resets the form from the server: adding
+        // an edition or a show must not throw away words not saved yet.
+        if (typeof resetsWords === 'function' ? resetsWords() : resetsWords) Object.assign(form, formFrom(response.data));
         if (done) show(true, done);
         return response;
     } catch (failure) {
@@ -318,16 +324,21 @@ const run = async (call, done) => {
 
 const base = () => page.value.edit_base;
 
-// Update saves the words, then the photo if it changed.
-const save = () => run(async () => {
-    let response = await axios.post(base(), { name: form.name, intro: form.intro });
+// Update saves the words, then the photo if it changed. Words typed while
+// it was saving are kept: the form takes the server's copy only if it still
+// holds what was sent.
+const save = () => {
+    const sent = { name: form.name, intro: form.intro };
+    return run(async () => {
+    let response = await axios.post(base(), sent);
     page.value = response.data;
     if (gallery.value?.changed) {
         response = await axios.post(`${base()}/photos`, gallery.value.formData());
         gallery.value.reset(response.data.photos);
     }
     return response;
-}, 'Festival updated');
+    }, 'Festival updated', () => form.name === sent.name && form.intro === sent.intro);
+};
 
 // ----- editions -----
 
@@ -338,7 +349,10 @@ const editionForm = reactive({ name: '', starts_on: '', ends_on: '' });
 const dates = (edition) => ({ name: edition.name.trim(), starts_on: edition.starts_on || null, ends_on: edition.ends_on || null });
 
 const addEdition = async () => {
-    const saved = await run(() => axios.post(`${base()}/editions`, dates(newEdition)), 'Edition added: it is the current one now');
+    const saved = await run(() => axios.post(`${base()}/editions`, dates(newEdition)));
+    if (saved) show(true, saved.data.current_edition_id === Math.max(...saved.data.editions.map((e) => e.id))
+        ? 'Edition added: it is the current one now'
+        : 'Edition added to the past years');
     if (saved) Object.assign(newEdition, { name: '', starts_on: '', ends_on: '' });
 };
 
@@ -367,6 +381,24 @@ const keywords = ref('');
 const results = ref([]);
 const searching = ref(false);
 let searchTimer = null;
+
+// Focus in an edition's box. Coming from another edition's, what was typed
+// there and found for it is dropped (a search still pending with it);
+// back in the same box, it is all still there.
+const pick = (edition) => {
+    if (picking.value !== edition.id) {
+        clearTimeout(searchTimer);
+        searching.value = false;
+        keywords.value = '';
+        results.value = [];
+    }
+    picking.value = edition.id;
+};
+
+// A click anywhere but in this edition's box folds its list up.
+const closePicker = (editionId) => {
+    if (picking.value === editionId) picking.value = null;
+};
 
 const search = (edition, typed) => {
     picking.value = edition.id;
@@ -398,7 +430,19 @@ const addShow = async (edition, hit) => {
     }
 };
 
-const removeShow = (edition, event) => run(() => axios.delete(`${base()}/editions/${edition.id}/events/${event.id}`), `Removed ${event.name}`);
+const removeShow = (edition, event) => run(() => axios.delete(`${base()}/editions/${edition.id}/events/${event.id}`), event.name ? `Removed ${event.name}` : 'Removed the show');
 
-const reorder = (edition) => run(() => axios.post(`${base()}/editions/${edition.id}/order`, { event_ids: edition.events.map((event) => event.id) }));
+// vuedraggable has moved the row by the time @end fires, so the order the
+// edition had is taken at @start and put back if the server refuses the new
+// one (a teammate added or removed a show meanwhile, the network dropped):
+// the list on screen never shows an order that was not saved.
+let orderBefore = null;
+const holdOrder = (edition) => { orderBefore = edition.events.slice(); };
+
+const reorder = async (edition) => {
+    const before = orderBefore;
+    orderBefore = null;
+    const saved = await run(() => axios.post(`${base()}/editions/${edition.id}/order`, { event_ids: edition.events.map((event) => event.id) }));
+    if (!saved && before) edition.events.splice(0, edition.events.length, ...before);
+};
 </script>

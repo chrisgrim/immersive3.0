@@ -48,7 +48,7 @@ class CollectionPage
             'show_count' => $sections->sum(fn (array $section) => $section['shows']->count()),
             'current' => $current,
             'past' => $past,
-            'image' => $collection->largeImagePath ?? self::firstImage($sections),
+            'image' => $collection->largeImagePath ?? self::firstImage(collect([$current])->filter()->concat($past)),
         ];
     }
 
@@ -59,7 +59,12 @@ class CollectionPage
         return RunRow::for($event) + ['tag_line' => $event->tag_line];
     }
 
-    /** Without a picture of its own, the current edition's first listing that has one. */
+    /**
+     * Without a picture of its own, the current edition's first listing that
+     * has one, then the past editions' in the order the page lists them.
+     * Given current-first, not the editions' date order: an older edition
+     * the keeper leads with comes before a newer one.
+     */
     private static function firstImage(Collection $sections): ?string
     {
         return $sections->flatMap(fn (array $section) => $section['shows'])

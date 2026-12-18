@@ -40,17 +40,17 @@
                 v-if="showFeaturedMenu"
                 v-click-outside="closeFeaturedMenu"
                 role="dialog"
-                aria-label="Featured rank"
-                class="absolute left-0 top-full mt-2 w-[28rem] max-w-[90vw] bg-white border border-neutral-200 rounded-3xl shadow-custom-1 p-8 z-50"
+                aria-label="Feature"
+                class="absolute right-0 top-full mt-2 w-[28rem] max-w-[90vw] bg-white border border-neutral-200 rounded-3xl shadow-custom-1 p-8 z-50"
             >
-                <p class="text-2.5xl md:text-2xl font-semibold">Featured rank</p>
+                <p class="text-2.5xl md:text-2xl font-semibold">Feature</p>
                 <p class="text-xl md:text-lg leading-snug text-neutral-500 mt-1">
-                    Featured events open What's New, highest rank first. A rank drops one point every {{ decayDays }} days; setting it restarts that clock. 0 is not featured.
+                    Higher numbers show up first, with {{ maxRank }} at the top. The number drops by 1 every {{ decayDays }} days until it's off. Picking a number again restarts the {{ decayDays }} days.
                 </p>
                 <!-- Embargoed or still in review: the server keeps the rank
                      and starts the clock at publication (SetFeaturedRank). -->
                 <p v-if="event.status !== 'p'" data-featured-waiting class="text-xl md:text-lg leading-snug text-neutral-500 mt-2">
-                    This listing is not public yet: the rank is kept and its clock starts when it goes live.
+                    Not public yet. Any number you pick stays put until the event goes live.
                 </p>
                 <div class="flex flex-wrap gap-3 mt-6">
                     <button
@@ -60,11 +60,11 @@
                         :aria-pressed="n === featuredRank"
                         :aria-label="n === 0 ? 'Not featured' : `Rank ${n}`"
                         :disabled="featuredPending"
-                        class="w-14 h-14 md:w-12 md:h-12 rounded-full border text-xl md:text-lg font-medium transition-colors"
+                        class="min-w-14 h-14 md:min-w-12 md:h-12 px-3 rounded-full border text-xl md:text-lg font-medium transition-colors"
                         :class="n === featuredRank ? 'bg-black text-white border-black' : 'bg-white text-black border-neutral-300 hover:bg-neutral-100'"
                         @click="chooseFeaturedRank(n)"
                     >
-                        {{ n }}
+                        {{ n === 0 ? 'Off' : n }}
                     </button>
                 </div>
                 <p v-if="featuredError" class="text-lg text-red-600 mt-4">{{ featuredError }}</p>
@@ -178,7 +178,7 @@ const onLikeClick = async () => {
 
 // ----- Featured rank (admins) -----
 const isAdmin = computed(() => !!currentUser.value?.isAdmin);
-const { ranks, decayDays, setRank } = useFeaturedRank();
+const { ranks, maxRank, decayDays, setRank } = useFeaturedRank();
 
 const featuredRank = ref(Number(props.event.featured_rank) || 0);
 const featuredPending = ref(false);

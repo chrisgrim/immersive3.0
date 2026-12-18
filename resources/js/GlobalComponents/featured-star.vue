@@ -14,20 +14,27 @@
             class="border-none p-4"
             @click.stop.prevent="onClick"
         >
-            <component
-                :is="featured ? RiStarFill : RiStarLine"
+            <!-- Drawn like the heart beside it (favorite-event.vue): white
+                 with a black outline on desktop, see-through dark with a
+                 white outline on phones, and filled when on. Round joins
+                 soften the five tips. -->
+            <svg
+                viewBox="0 0 32 32"
+                stroke-linejoin="round"
+                stroke-linecap="round"
                 :class="[
-                    'w-12 h-12 overflow-visible transition-transform hover:scale-125 md:w-10 md:h-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]',
-                    featured ? 'text-yellow-400' : 'text-white',
+                    'w-12 h-12 stroke-[2px] overflow-visible transition-transform hover:scale-125 md:w-10 md:h-10',
+                    featured ? 'fill-yellow-400 stroke-yellow-400' : 'fill-[#0000006e] stroke-white md:fill-white md:stroke-black',
                 ]"
-            />
+            >
+                <path d="M16 2.48L20.56 11.92L30.88 13.28L23.36 20.48L25.25 30.72L16 25.76L6.75 30.72L8.64 20.48L1.12 13.28L11.44 11.92Z" />
+            </svg>
         </button>
     </div>
 </template>
 
 <script setup>
 import { ref, watch, computed } from 'vue';
-import { RiStarLine, RiStarFill } from '@remixicon/vue';
 import { useFeaturedRank } from '@/composables/useFeaturedRank';
 
 const props = defineProps({

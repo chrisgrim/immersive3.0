@@ -292,3 +292,31 @@ test('the dashboard tells the keeper\'s team which festivals it keeps', function
         ->assertSee('kept_collections', false)
         ->assertSee('kick-and-push', false);
 });
+
+test('a show that goes off the site after it was picked shows the keepers nothing of its new self', function () {
+    $edition = $this->festival->editions()->create(['name' => '2027']);
+    $theirs = publishedListing('Their Show', 'Kingston');
+    $ours = publishedListing('Our Show', 'Kingston', [], $this->team);
+    $edition->events()->attach($theirs->id, ['position' => 1]);
+    $edition->events()->attach($ours->id, ['position' => 2]);
+
+    // Both go back under embargo, and the other organizer renames theirs.
+    $theirs->forceFill(['status' => 'e', 'name' => 'Secret New Title', 'tag_line' => 'Secret line'])->saveQuietly();
+    $ours->forceFill(['status' => 'e'])->saveQuietly();
+
+    $events = $this->actingAs($this->keeper)
+        ->postJson($this->base."/editions/{$edition->id}/order", ['event_ids' => [$theirs->id, $ours->id]])
+        ->assertOk()->json('editions.0.events');
+
+    expect($events[0])->toMatchArray(['id' => $theirs->id, 'hidden' => true, 'name' => null, 'tag_line' => null, 'image' => null])
+        ->and(json_encode($events))->not->toContain('Secret')
+        // Their own listing they can manage, so they see it whole.
+        ->and($events[1]['name'])->toBe('Our Show')
+        ->and($events[1])->not->toHaveKey('hidden');
+
+    // Staff see everything.
+    $staff = $this->actingAs(staffModerator())
+        ->postJson($this->base."/editions/{$edition->id}/order", ['event_ids' => [$theirs->id, $ours->id]])
+        ->json('editions.0.events');
+    expect($staff[0]['name'])->toBe('Secret New Title');
+});

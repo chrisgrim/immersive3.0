@@ -460,8 +460,10 @@
         </div>
 
         <!-- Footer Section -->
-        <div class="flex-none flex border-t border-gray-200 bg-white justify-end items-center md:h-32">
-            <div class="w-full px-6 py-6 md:px-8 flex flex-col md:flex-row gap-4 md:justify-end md:items-center">
+        <!-- Five buttons for an admin: on a narrow desktop they wrap onto a
+             second row (Approve, last, stays furthest right) and the bar grows. -->
+        <div class="flex-none flex border-t border-gray-200 bg-white justify-end items-center md:min-h-32">
+            <div class="w-full px-6 py-6 md:px-8 flex flex-col md:flex-row md:flex-wrap gap-4 md:justify-end md:items-center">
                 <div v-if="props.event?.ticketUrl" class="flex items-center min-w-0">
                     <a
                         :href="props.event.ticketUrl"
@@ -477,7 +479,7 @@
                     :href="`/hosting/event/${props.event?.slug}/edit`"
                     target="_blank"
                     :class="{
-                        'px-6 py-3 rounded-lg transition-colors border border-black': true,
+                        'px-6 py-3 rounded-lg transition-colors border border-black whitespace-nowrap shrink-0': true,
                         'bg-white text-black hover:bg-gray-100': true
                     }"
                 >
@@ -491,7 +493,7 @@
                     @click="onDuplicate"
                     :disabled="processing"
                     :class="{
-                        'px-6 py-3 rounded-lg transition-colors border border-black': true,
+                        'px-6 py-3 rounded-lg transition-colors border border-black whitespace-nowrap shrink-0': true,
                         'bg-white text-black hover:bg-gray-100': !processing,
                         'bg-gray-300 text-gray-500 cursor-not-allowed': processing
                     }"
@@ -507,7 +509,7 @@
                     @click="onReject"
                     :disabled="processing"
                     :class="{
-                        'px-6 py-3 rounded-lg transition-colors border border-black': true,
+                        'px-6 py-3 rounded-lg transition-colors border border-black whitespace-nowrap shrink-0': true,
                         'bg-white text-black hover:bg-gray-100': !processing,
                         'bg-gray-300 text-gray-500 cursor-not-allowed': processing
                     }"
@@ -527,7 +529,7 @@
                     @click="onApprove(true)"
                     :disabled="processing"
                     :class="{
-                        'px-6 py-3 rounded-lg transition-colors border border-black': true,
+                        'px-6 py-3 rounded-lg transition-colors border border-black whitespace-nowrap shrink-0': true,
                         'bg-white text-black hover:bg-gray-100': !processing,
                         'bg-gray-300 text-gray-500 cursor-not-allowed': processing
                     }"
@@ -544,7 +546,7 @@
                     @click="onApprove()"
                     :disabled="processing"
                     :class="{
-                        'px-6 py-3 rounded-lg transition-colors': true,
+                        'px-6 py-3 rounded-lg transition-colors whitespace-nowrap shrink-0': true,
                         'bg-black text-white hover:bg-gray-800': !processing,
                         'bg-gray-300 text-gray-500 cursor-not-allowed': processing
                     }"

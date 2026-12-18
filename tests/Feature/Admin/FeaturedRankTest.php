@@ -257,6 +257,69 @@ test('a clock already running is not restarted by a later status change', functi
         ->and(AuditLog::where('action', SetFeaturedRank::AUDIT_CLOCK)->exists())->toBeFalse();
 });
 
+test('starting the clock writes that one column, leaves the copy in hand clean, and a second start changes nothing', function () {
+    $event = Event::factory()->create(['status' => 'e', 'updated_at' => '2026-01-01 00:00:00']);
+    app(SetFeaturedRank::class)->handle($event, 5);
+    $this->travelTo('2026-12-16 10:00:00');
+
+    expect(app(SetFeaturedRank::class)->startClock($event))->toBeTrue();
+
+    expect($event->featured_decay_at->toDateTimeString())->toBe('2026-12-19 10:00:00')
+        ->and($event->isDirty())->toBeFalse()
+        ->and($event->fresh()->featured_decay_at->toDateTimeString())->toBe('2026-12-19 10:00:00')
+        ->and($event->fresh()->updated_at->toDateTimeString())->toBe('2026-01-01 00:00:00');
+
+    expect(app(SetFeaturedRank::class)->startClock($event->fresh()))->toBeFalse()
+        ->and(AuditLog::where('action', SetFeaturedRank::AUDIT_CLOCK)->where('subject_id', $event->id)->count())->toBe(1);
+});
+
+test('an unfeature that landed between the publisher\'s read and its write wins: no clock on an unfeatured row', function () {
+    $this->travelTo('2026-12-16 10:00:00');
+    $event = Event::factory()->create(['status' => 'e', 'timezone' => 'UTC', 'embargo_date' => '2026-12-18 09:00:00']);
+    app(SetFeaturedRank::class)->handle($event, 5);
+
+    $stale = Event::withoutGlobalScopes()->find($event->id); // what the publisher read: rank 5, no clock
+    app(SetFeaturedRank::class)->handle(Event::withoutGlobalScopes()->find($event->id), 0, $this->admin); // unfeatured meanwhile
+
+    $this->travelTo('2026-12-18 09:30:00');
+    $stale->update(['status' => 'p']); // the publisher's save, on its stale copy
+
+    $event = Event::withoutGlobalScopes()->find($event->id);
+    expect($event->status)->toBe('p')
+        ->and($event->featured_rank)->toBe(0)
+        ->and($event->featured_decay_at)->toBeNull()
+        ->and(AuditLog::where('action', SetFeaturedRank::AUDIT_CLOCK)->exists())->toBeFalse();
+});
+
+test('two publish paths at once start the clock once', function () {
+    $this->travelTo('2026-12-16 10:00:00');
+    $event = Event::factory()->create(['status' => 'e', 'timezone' => 'UTC', 'embargo_date' => '2026-12-18 09:00:00']);
+    app(SetFeaturedRank::class)->handle($event, 5);
+
+    $publisher = Event::withoutGlobalScopes()->find($event->id);
+    $editor = Event::withoutGlobalScopes()->find($event->id);
+
+    $this->travelTo('2026-12-18 09:30:00');
+    $publisher->update(['status' => 'p']);
+    $this->travelTo('2026-12-18 09:31:00');
+    $editor->update(['status' => 'p']);
+
+    expect($event->fresh()->featured_decay_at->toDateTimeString())->toBe('2026-12-21 09:30:00')
+        ->and(AuditLog::where('action', SetFeaturedRank::AUDIT_CLOCK)->where('subject_id', $event->id)->count())->toBe(1);
+});
+
+test('the maximum rank never exceeds what the column holds', function () {
+    config(['featured.max_rank' => 999]);
+    $event = Event::factory()->published()->create();
+
+    expect(SetFeaturedRank::maxRank())->toBe(255);
+
+    $this->actingAs($this->admin)->patchJson(featuredUrl($event), ['rank' => 256])->assertStatus(422)->assertJsonValidationErrors('rank');
+    $this->actingAs($this->admin)->patchJson(featuredUrl($event), ['rank' => 255])->assertOk()->assertJsonPath('max_rank', 255);
+
+    expect($event->fresh()->featured_rank)->toBe(255);
+});
+
 // ----- the decay -----
 
 test('the decay leaves a trashed listing alone', function () {

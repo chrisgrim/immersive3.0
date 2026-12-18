@@ -190,6 +190,19 @@ test('remove refuses an organizer that makes or keeps a show run', function (str
     expect(Organizer::find($organizer->id))->not->toBeNull();
 })->with(['organizer_id', 'editor_organizer_id']);
 
+test('remove does not hold back for a festival the organizer kept: the page stays, staff\'s only', function () {
+    $organizer = Organizer::factory()->create(['status' => 'r']);
+    $festival = \App\Models\EventCollection::factory()->create(['editor_organizer_id' => $organizer->id]);
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'Junk'])
+        ->assertOk();
+
+    expect(Organizer::find($organizer->id))->toBeNull()
+        ->and($festival->fresh())->not->toBeNull()
+        ->and($festival->fresh()->editor_organizer_id)->toBeNull();
+});
+
 test('remove requires a reason', function () {
     $organizer = Organizer::factory()->create(['status' => 'r']);
 
@@ -241,6 +254,25 @@ test('moveEvents moves all source events to destination', function () {
 
     expect(Event::where('organizer_id', $source->id)->count())->toBe(0);
     expect(Event::where('organizer_id', $destination->id)->count())->toBe(4);
+});
+
+test('moveEvents hands the festivals the source keeps to the destination, deleted ones too, and leaves others alone', function () {
+    $source = Organizer::factory()->create();
+    $destination = Organizer::factory()->create();
+    $kept = \App\Models\EventCollection::factory()->create(['editor_organizer_id' => $source->id]);
+    $trashed = \App\Models\EventCollection::factory()->create(['editor_organizer_id' => $source->id]);
+    $trashed->delete();
+    $someoneElses = \App\Models\EventCollection::factory()->create();
+
+    $this->actingAs($this->moderator)
+        ->postJson("/api/admin/manage/organizers/{$source->slug}/move-events", [
+            'destination_organizer_id' => $destination->id,
+        ])
+        ->assertOk();
+
+    expect($kept->fresh()->editor_organizer_id)->toBe($destination->id)
+        ->and(\App\Models\EventCollection::withTrashed()->find($trashed->id)->editor_organizer_id)->toBe($destination->id)
+        ->and($someoneElses->fresh()->editor_organizer_id)->not->toBe($destination->id);
 });
 
 test('moveEvents with swap_slug renames source to -old and destination to clean slug', function () {

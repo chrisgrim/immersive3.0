@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\Comments;
 use App\Models\AuditLog;
 use App\Models\Event;
+use App\Models\EventCollection;
 use App\Models\Messaging\Message;
 use App\Models\Organizer;
 use App\Models\Project;
@@ -198,6 +199,10 @@ class AdminOrganizerController extends Controller
             // without a company.
             Project::withTrashed()->where('organizer_id', $organizer->id)->update(['organizer_id' => $destination->id]);
             Project::withTrashed()->where('editor_organizer_id', $organizer->id)->update(['editor_organizer_id' => $destination->id]);
+
+            // And the festival pages it keeps: the merged company's team
+            // goes on editing them. Deleted ones too, so a restore is whole.
+            EventCollection::withTrashed()->where('editor_organizer_id', $organizer->id)->update(['editor_organizer_id' => $destination->id]);
 
             if (! empty($validated['swap_slug'])) {
                 // Source becomes "{slug}-old" (or "-old-2", "-old-3", ... if taken).

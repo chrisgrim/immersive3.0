@@ -274,7 +274,10 @@ class Organizer extends Model
      * Deletes the organizer and its own listings. Refused while it makes or
      * keeps a project: a project is never left without a company, so a
      * moderator reassigns those first. Another presenter's run of its show is
-     * that presenter's listing and is never touched.
+     * that presenter's listing and is never touched. A festival page it kept
+     * is not held back by it: the page stays, staff's only until an admin
+     * hands it to another organizer (editor_organizer_id has no foreign key,
+     * so a gone id would otherwise dangle there).
      */
     public function deleteOrganizer($organizer)
     {
@@ -288,6 +291,8 @@ class Organizer extends Model
             $organizer->users()->detach();
         }
         $organizer->followers()->detach();
+        // Deleted festivals too, so one restored later points at nobody rather than at a gone id.
+        EventCollection::withTrashed()->where('editor_organizer_id', $organizer->id)->update(['editor_organizer_id' => null]);
         foreach ($organizer->events as $event) {
             $event->delete();
             // As any deleted listing: its requests withdrawn, an empty show run gone.

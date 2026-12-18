@@ -54,6 +54,34 @@ test('the page carries the name, the core info, this edition\'s dates and each s
         ->assertSee('Presented by');
 });
 
+test('the core info\'s plain text is the page\'s description, its characters as written, in the meta tag and the JSON-LD alike', function () {
+    [$festival, $edition] = festivalWithEdition('2027', ['intro' => '<p>Arts &amp; Theatre, &quot;Night&quot; <strong>&#039;27</strong></p>']);
+    showIn($edition, 'A Show');
+
+    $html = $this->get('/series/kick-and-push')->assertOk()->getContent();
+
+    // Blade escapes the meta tag once; @json hex-escapes the JSON-LD once. Neither sees an &amp; to escape again.
+    expect($html)->toContain('<meta name="description" content="Arts &amp; Theatre, &quot;Night&quot; &#039;27" />')
+        ->and($html)->toContain('"description": "Arts \u0026 Theatre, \u0022Night\u0022 \u002727"')
+        ->and($html)->not->toContain('&amp;amp;')
+        ->and($html)->not->toContain('\u0026amp;');
+});
+
+test('without a picture of its own, the page leads with the current edition\'s first picture, not a newer past edition\'s', function () {
+    [$festival, $current] = festivalWithEdition('2026', ['largeImagePath' => null]);
+    $current->update(['starts_on' => '2026-08-01', 'ends_on' => '2026-08-10']);
+    $newer = $festival->editions()->create(['name' => '2027', 'starts_on' => '2027-08-06', 'ends_on' => '2027-08-15']);
+    showIn($newer, 'Preview Show', ['largeImagePath' => 'event-images/newer-preview.webp']);
+    showIn($current, 'No Picture Show', ['largeImagePath' => null]);
+    showIn($current, 'Current Show', ['largeImagePath' => 'event-images/current-show.webp'], 2);
+
+    // The keeper leads with 2026 (festivalWithEdition made it current); 2027 lists first by date.
+    $html = $this->get('/series/kick-and-push')->assertOk()->getContent();
+
+    expect($html)->toContain('<meta property="og:image" content="'.config('app.image_url').'event-images/current-show.webp" />')
+        ->and($html)->not->toContain('og:image" content="'.config('app.image_url').'event-images/newer-preview.webp');
+});
+
 test('shows keep the order their keeper gave them', function () {
     [$festival, $edition] = festivalWithEdition();
     showIn($edition, 'Second Show', [], 2);

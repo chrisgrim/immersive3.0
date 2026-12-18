@@ -36,10 +36,13 @@ class SetFeaturedRank
 
     public const AUDIT_CLOCK = 'event.feature_clock_started';
 
-    /** The rank featuring gives, and the most the API accepts. Never below 1. */
+    /** The most the column (an unsigned tinyint) can hold. */
+    public const COLUMN_MAX = 255;
+
+    /** The rank featuring gives, and the most the API accepts. Never below 1, never above the column's 255. */
     public static function maxRank(): int
     {
-        return max(1, (int) config('featured.max_rank', 5));
+        return min(self::COLUMN_MAX, max(1, (int) config('featured.max_rank', 5)));
     }
 
     /** Days between one point and the next. Never below 1. */
@@ -89,6 +92,14 @@ class SetFeaturedRank
      * A featured listing has just become public: its clock starts now.
      * Called from Event's saved hook; nothing to do when the event is not
      * featured or the clock is already running.
+     *
+     * A bare conditional update, as decay() writes: this runs inside the
+     * save that published the event, where a second save of the model would
+     * write every column of the outer save again and sync its originals
+     * before the other saved listeners have read them. And the row, not the
+     * copy in hand, decides: an unfeature that landed in between leaves no
+     * clock on an unfeatured row, and two publish paths at once (the embargo
+     * publisher and an edit lifting the embargo) start it once.
      */
     public function startClock(Event $event, ?CarbonInterface $now = null): bool
     {
@@ -98,15 +109,21 @@ class SetFeaturedRank
 
         $decayAt = ($now ?? now())->copy()->addDays(static::decayDays());
 
-        // Quietly: the rank is unchanged, so the index has nothing to learn,
-        // and this runs inside the save that published the event.
-        $timestamps = $event->timestamps;
-        $event->timestamps = false;
-        try {
-            $event->forceFill(['featured_decay_at' => $decayAt])->saveQuietly();
-        } finally {
-            $event->timestamps = $timestamps;
+        // toBase(): no updated_at, no model events; the rank is unchanged, so
+        // the index has nothing to learn. The soft-delete scope stays.
+        $changed = Event::withoutGlobalScope(LatestPublishedFirstScope::class)
+            ->whereKey($event->getKey())
+            ->where('featured_rank', '>', 0)
+            ->whereNull('featured_decay_at')
+            ->toBase()
+            ->update(['featured_decay_at' => $decayAt->format($event->getDateFormat())]);
+
+        if ($changed !== 1) {
+            return false;
         }
+
+        $event->setAttribute('featured_decay_at', $decayAt);
+        $event->syncOriginalAttribute('featured_decay_at');
 
         AuditLog::record($event, self::AUDIT_CLOCK, null, [
             'rank' => (int) $event->featured_rank,
