@@ -51,7 +51,8 @@ class SearchStore {
     
     // Initialize state from URL and props
     initializeFromUrl(searchedEvents = {}, maxPrice = null) {
-        const params = new URLSearchParams(window.location.search);
+        // What's New is never filtered, so nothing in its address is a filter.
+        const params = new URLSearchParams(window.location.pathname === '/whatsnew' ? '' : window.location.search);
         
         // Format city name to remove country for US cities
         let cityName = params.get('city');

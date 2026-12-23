@@ -104,6 +104,8 @@ class User extends Authenticatable implements PasskeyUser
             'hasCreatedOrganizers' => $this->hasCreatedOrganizers,
             // For the menu's "Your venue(s)": 0, 1, or 2 for "more than one".
             'venues' => $this->venuesForMenu(),
+            // For the menu's Festivals link (admins see it anyway).
+            'festivals' => $this->festivalsForMenu(),
             'organizer' => $organizer ? [
                 'id' => $organizer->id,
                 'name' => $organizer->name,
@@ -179,6 +181,23 @@ class User extends Authenticatable implements PasskeyUser
     public function venuesForMenu(): int
     {
         return Venue::keptBy($this)->limit(2)->pluck('id')->count();
+    }
+
+    /**
+     * For the menu's "Festivals": whether this person is on an organizer that
+     * was invited to make festival pages, or that keeps one. Admins see the
+     * link anyway (the menu reads isAdmin). One query, since it runs on every
+     * page for a signed-in person.
+     */
+    public function festivalsForMenu(): bool
+    {
+        return Organizer::belongingTo($this)
+            ->where(fn ($query) => $query
+                ->where('organizers.can_create_festivals', true)
+                ->orWhereExists(fn ($kept) => $kept->selectRaw('1')->from('collections')
+                    ->whereColumn('collections.editor_organizer_id', 'organizers.id')
+                    ->whereNull('collections.deleted_at')))
+            ->exists();
     }
 
     public function organizers()

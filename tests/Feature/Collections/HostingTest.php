@@ -9,7 +9,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 // The team of the organizer that keeps a festival page edits it at
-// /hosting/series/{slug}: words, photo, editions and the shows in each.
+// /hosting/festival/{slug}: words, photo, editions and the shows in each.
 
 function festivalMember(Organizer $organizer): User
 {
@@ -25,7 +25,7 @@ beforeEach(function () {
     $this->festival = EventCollection::factory()->create(['name' => 'Kick and Push Festival', 'slug' => 'kick-and-push', 'editor_organizer_id' => $this->team->id]);
     $this->keeper = festivalMember($this->team);
     $this->stranger = festivalMember(Organizer::factory()->create(['status' => 'p']));
-    $this->base = '/hosting/series/kick-and-push';
+    $this->base = '/hosting/festival/kick-and-push';
 });
 
 // ----- who may -----
@@ -131,7 +131,7 @@ test('editions list by start date, newest first, undated ones last, and a year a
     $y2026->events()->attach(publishedListing('Show 2026', 'Kingston')->id, ['position' => 1]);
 
     // The body only: the head's JSON-LD names the shows too.
-    $html = Str::after($this->get('/series/kick-and-push')->assertOk()->getContent(), '<body');
+    $html = Str::after($this->get('/festival/kick-and-push')->assertOk()->getContent(), '<body');
     expect(strpos($html, 'data-current-edition'))->toBeLessThan(strpos($html, 'Show 2027'))
         ->and(strpos($html, 'Show 2027'))->toBeLessThan(strpos($html, 'Show 2026'))
         ->and(strpos($html, 'Show 2026'))->toBeLessThan(strpos($html, 'Show 2024'));

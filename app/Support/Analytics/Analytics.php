@@ -128,7 +128,7 @@ class Analytics
             $path = (string) parse_url((string) $request->headers->get('referer'), PHP_URL_PATH);
             $source = match (true) {
                 $path === '' || $path === '/' => 'home',
-                str_starts_with($path, '/index/search') => 'search',
+                str_starts_with($path, '/index/search'), $path === '/whatsnew' => 'search',
                 str_starts_with($path, '/communities') => 'community',
                 str_starts_with($path, '/organizers') => 'organizer',
                 str_starts_with($path, '/events') => 'event',

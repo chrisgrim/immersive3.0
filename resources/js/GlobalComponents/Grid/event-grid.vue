@@ -180,7 +180,8 @@ const getFixedPrice = (event) => {
 }
 
 const handleCategoryClick = (categoryId) => {
-    if (window.location.pathname === '/' || window.location.pathname === '/index') {
+    // What's New is never filtered either: a category opens the search page.
+    if (['/', '/index', '/whatsnew'].includes(window.location.pathname)) {
         window.location.href = `/index/search?category=${categoryId}&searchType=allEvents`
         return
     }

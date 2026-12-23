@@ -670,7 +670,7 @@ class Event extends Model
             'status' => $this->status,
             'showtype' => $this->showtype,
             'rank' => $this->rank,
-            // An admin's featured rank (config/featured.php): the listing
+            // An admin's featured rank (config/featured.php): What's New
             // sorts on it first (featuredFirstSort). Always an integer, so an
             // unfeatured event is 0 in the index as well as in the table.
             'featured_rank' => (int) $this->featured_rank,
@@ -986,7 +986,8 @@ class Event extends Model
     }
 
     /**
-     * The search listing's order (What's New): featured events first,
+     * The order of What's New (/whatsnew; a search keeps plain approval
+     * order): featured events first,
      * highest rank on top, then approval order; events of one rank, and
      * everything unfeatured, newest approved first. The raw sort for
      * Elastic Scout Driver Plus's sortRaw().

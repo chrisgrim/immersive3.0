@@ -229,6 +229,7 @@ import {
     RiCloseLine,
     RiAddLine,
     RiMapPinLine,
+    RiFlagLine,
     RiCalendarEventLine,
 } from '@remixicon/vue';
 
@@ -322,6 +323,11 @@ const menuTop = computed(() => [
             href: '/hosting/venues',
             icon: RiMapPinLine,
         }]
+        : []),
+    // Festivals: by invitation (the MCP tool allow-festivals), so only admins
+    // and the team of an organizer that was invited or keeps a page see it.
+    ...(props.user?.isAdmin || props.user?.festivals
+        ? [{ label: 'Festivals', href: '/hosting/festivals', icon: RiFlagLine }]
         : []),
     ...(props.user?.organizer ? [{ label: 'Your events', href: '/hosting/events', icon: RiCalendarEventLine }] : []),
 ]);

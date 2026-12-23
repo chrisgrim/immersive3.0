@@ -190,17 +190,16 @@ test('remove refuses an organizer that makes or keeps a show run', function (str
     expect(Organizer::find($organizer->id))->not->toBeNull();
 })->with(['organizer_id', 'editor_organizer_id']);
 
-test('remove does not hold back for a festival the organizer kept: the page stays, staff\'s only', function () {
+test('remove refuses an organizer a festival belongs to', function () {
     $organizer = Organizer::factory()->create(['status' => 'r']);
     $festival = \App\Models\EventCollection::factory()->create(['editor_organizer_id' => $organizer->id]);
 
     $this->actingAs($this->moderator)
         ->postJson("/api/admin/approve/organizers/{$organizer->slug}/remove", ['reason' => 'Junk'])
-        ->assertOk();
+        ->assertStatus(422);
 
-    expect(Organizer::find($organizer->id))->toBeNull()
-        ->and($festival->fresh())->not->toBeNull()
-        ->and($festival->fresh()->editor_organizer_id)->toBeNull();
+    expect(Organizer::find($organizer->id))->not->toBeNull()
+        ->and($festival->fresh()->editor_organizer_id)->toBe($organizer->id);
 });
 
 test('remove requires a reason', function () {

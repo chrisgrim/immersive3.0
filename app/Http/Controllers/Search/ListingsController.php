@@ -443,20 +443,25 @@ class ListingsController extends Controller
         ];
     }
 
+    /** Newest approved first; What's New puts featured events above that. */
+    protected function listingOrder(bool $featuredFirst): array
+    {
+        return $featuredFirst ? Event::featuredFirstSort() : ['published_at' => 'desc'];
+    }
+
     /**
      * Run the results query and shape the answer. $window is "pages
      * 1..$window in one go" (a cold load of ?page=N, a Show more click);
      * null is the single page $page (a fresh search, a map move).
      */
-    private function resultsPayload($query, int $page, ?int $window): array
+    private function resultsPayload($query, int $page, ?int $window, bool $featuredFirst = false): array
     {
-        // Featured events first (an admin's star, config/featured.php),
-        // highest rank on top, then newest approved first; the same order
-        // whether or not the search is filtered. The map's pins keep plain
-        // approval order (mapPins): a pin has no position to be featured in.
+        // Newest approved first. Only What's New (/whatsnew) puts the events
+        // an admin featured (config/featured.php) above that, highest rank on
+        // top; a search is never reordered by it.
         $builder = Event::searchQuery($query)
             ->load(['genres', 'category', 'location', 'attendanceType', 'currentUserFavorite', 'remotelocations'])
-            ->sortRaw(Event::featuredFirstSort());
+            ->sortRaw($this->listingOrder($featuredFirst));
 
         $results = SearchGuard::run(fn () => $window
             ? $builder->paginate(self::PER_PAGE * $window, 'page', 1)
@@ -523,9 +528,8 @@ class ListingsController extends Controller
     private function mapPins(array $searchFilters, array $locationFilters, $boundaryFilter, Request $request, bool $applyGeoFilter): array
     {
         $ids = SearchGuard::run(fn () => Event::searchQuery($this->buildMapPinsQuery($searchFilters, $locationFilters, $boundaryFilter, $request, $applyGeoFilter))
-            // Approval order (the list's order without its featured-first
-            // key), so if the cap ever bites it drops the oldest listings,
-            // not an arbitrary set.
+            // Same order as the list, so if the cap ever bites it drops the
+            // oldest listings, not an arbitrary set.
             ->sortRaw(['published_at' => 'desc'])
             ->size(self::MAX_MAP_PINS)
             ->sourceRaw(false)
@@ -607,7 +611,19 @@ class ListingsController extends Controller
         return $searchId;
     }
 
-    public function index(Request $request)
+    /**
+     * What's New (/whatsnew): the plain list of everything on now, featured
+     * events first. The same page as an unfiltered search, so only ?page (the
+     * Show more depth) is read; anything else belongs to /index/search.
+     */
+    public function whatsNew(Request $request)
+    {
+        // A copy: the page view is noted after the response, and reads the
+        // campaign tags (utm_*, ref) off the real request.
+        return $this->index($request->duplicate($request->only('page')), featuredFirst: true);
+    }
+
+    public function index(Request $request, bool $featuredFirst = false)
     {
         $locationFilters = $this->buildLocationFilter($request);
         $searchFilters = $this->buildSearchFilters($request);
@@ -625,7 +641,7 @@ class ListingsController extends Controller
         // A cold load honours ?page=N as a depth: pages 1..N in one query,
         // so a refresh or Back from an event restores the list as it was.
         // See MAX_INITIAL_PAGES.
-        $searchedEvents = $this->resultsPayload($query, $page, min($page, self::MAX_INITIAL_PAGES));
+        $searchedEvents = $this->resultsPayload($query, $page, min($page, self::MAX_INITIAL_PAGES), $featuredFirst);
 
         $maxPrice = $this->maxPriceFor($searchFilters, $locationFilters, $boundaryFilter, $request, $applyGeoFilter);
 
@@ -636,6 +652,7 @@ class ListingsController extends Controller
 
         // Prepare view data
         $viewData = [
+            'whatsNew' => $featuredFirst,
             'categories' => $request->searchType === 'inPerson'
                 ? ($locationFilters['inPersonCategories'] ?? Category::withCount('events')->whereJsonContains('applicable_attendance_types', 1)->orWhereNull('applicable_attendance_types')->get())
                 : ($request->searchType === 'atHome'
@@ -670,6 +687,13 @@ class ListingsController extends Controller
 
     public function apiIndex(Request $request)
     {
+        // Show more on What's New (useSearchResults): the same unfiltered,
+        // featured-first list as the page, whatever else is sent.
+        $whatsNew = $request->boolean('whatsnew');
+        if ($whatsNew) {
+            $request = $request->duplicate($request->only('page', 'pages', 'sid', 'include_pins'));
+        }
+
         // Get location specific filters
         $locationFilters = $this->buildLocationFilter($request);
 
@@ -698,7 +722,7 @@ class ListingsController extends Controller
             ? min(max((int) $request->input('pages'), 1), self::MAX_INITIAL_PAGES)
             : null;
 
-        $response = $this->resultsPayload($query, $page, $window);
+        $response = $this->resultsPayload($query, $page, $window, $whatsNew);
 
         $maxPrice = $this->maxPriceFor($searchFilters, $locationFilters, $boundaryFilter, $request, $applyGeoFilter);
 

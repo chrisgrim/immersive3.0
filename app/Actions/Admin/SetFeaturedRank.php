@@ -73,6 +73,12 @@ class SetFeaturedRank
 
         $this->write($event, $rank, $decayAt);
 
+        // Published while this copy still read as waiting: its hook ran before
+        // the rank was there, so the clock starts here.
+        if ($rank > 0 && $decayAt === null && $this->startClock($event)) {
+            $decayAt = $event->featured_decay_at;
+        }
+
         AuditLog::record($event, self::AUDIT_SET, $by, [
             'rank' => $rank,
             'previous' => $previous,
@@ -99,20 +105,18 @@ class SetFeaturedRank
      * before the other saved listeners have read them. And the row, not the
      * copy in hand, decides: an unfeature that landed in between leaves no
      * clock on an unfeatured row, and two publish paths at once (the embargo
-     * publisher and an edit lifting the embargo) start it once.
+     * publisher and an edit lifting the embargo) start it once. A rank set
+     * after the publisher read its copy is found the same way.
      */
     public function startClock(Event $event, ?CarbonInterface $now = null): bool
     {
-        if ((int) $event->featured_rank <= 0 || $event->featured_decay_at !== null) {
-            return false;
-        }
-
         $decayAt = ($now ?? now())->copy()->addDays(static::decayDays());
 
         // toBase(): no updated_at, no model events; the rank is unchanged, so
         // the index has nothing to learn. The soft-delete scope stays.
         $changed = Event::withoutGlobalScope(LatestPublishedFirstScope::class)
             ->whereKey($event->getKey())
+            ->where('status', Event::STATUS_PUBLISHED)
             ->where('featured_rank', '>', 0)
             ->whereNull('featured_decay_at')
             ->toBase()
@@ -122,11 +126,12 @@ class SetFeaturedRank
             return false;
         }
 
-        $event->setAttribute('featured_decay_at', $decayAt);
-        $event->syncOriginalAttribute('featured_decay_at');
+        $rank = (int) Event::withoutGlobalScopes()->whereKey($event->getKey())->value('featured_rank');
+        $event->forceFill(['featured_rank' => $rank, 'featured_decay_at' => $decayAt]);
+        $event->syncOriginalAttributes(['featured_rank', 'featured_decay_at']);
 
         AuditLog::record($event, self::AUDIT_CLOCK, null, [
-            'rank' => (int) $event->featured_rank,
+            'rank' => $rank,
             'decay_at' => $decayAt->toIso8601String(),
         ]);
 

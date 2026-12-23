@@ -9,6 +9,14 @@
         <priority>1.0</priority>
     </url>
     
+    <!-- What's New -->
+    <url>
+        <loc>{{ route('whatsnew') }}</loc>
+        <lastmod>{{ $lastmod }}</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>0.9</priority>
+    </url>
+
     <!-- Search Page -->
     <url>
         <loc>{{ route('search') }}</loc>

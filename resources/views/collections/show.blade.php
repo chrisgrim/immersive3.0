@@ -94,11 +94,12 @@
 @endsection
 
 @section('content')
+    @php($maker = $collection->editor)
     @php($tabBar = Browser::isMobile())
     @if($preview)
         <div class="bg-neutral-900 text-white">
             <div class="max-w-[111rem] mx-auto py-3 px-[2.4rem] lg:px-0">
-                <p class="text-lg font-medium text-white transform-none">Preview: this page opens to visitors once one of its shows is published.</p>
+                <p class="text-lg font-medium text-white transform-none">{{ $previewNote ?? 'Preview: this page opens to visitors once one of its shows is published.' }}</p>
             </div>
         </div>
     @endif
@@ -124,9 +125,32 @@
                     </button>
                 </div>
 
-                <div class="relative flow-root bg-white -mx-[2.4rem] px-[2.4rem] -mt-[3.2rem] pt-[3.2rem] rounded-t-[3.2rem] lg:mx-0 lg:px-4 lg:mt-0 lg:pt-0 lg:rounded-none lg:bg-transparent">
+                <div class="relative flow-root bg-white -mx-[2.4rem] px-[2.4rem] -mt-[3.2rem] {{ $maker ? '' : 'pt-[3.2rem] lg:pt-0' }} rounded-t-[3.2rem] lg:mx-0 lg:px-4 lg:mt-0 lg:rounded-none lg:bg-transparent">
+                    {{-- The organizer it belongs to, on the picture's edge, as a show run's maker. --}}
+                    @if($maker)
+                        @php($makerLink = $maker->status === 'p' ? $maker->publicPath() : null)
+                        <{{ $makerLink ? 'a' : 'div' }} @if($makerLink) href="{{ $makerLink }}" aria-label="{{ $maker->name }}" @endif class="relative mx-auto -mt-[3.2rem] w-[6.4rem] h-[6.4rem] rounded-full border-4 border-white overflow-hidden bg-gray-200 shadow-custom-3 flex items-center justify-center {{ $makerLink ? 'hover:scale-105 transition-transform' : '' }}">
+                            @if($maker->thumbImagePath)
+                                <img src="{{ config('app.image_url') }}{{ $maker->thumbImagePath }}" alt="Logo of {{ $maker->name }}" class="w-full h-full object-cover">
+                            @else
+                                <span class="text-3xl font-bold text-gray-400">{{ Str::upper(Str::substr($maker->name, 0, 1)) }}</span>
+                            @endif
+                        </{{ $makerLink ? 'a' : 'div' }}>
+                    @endif
+
                     <div class="text-center mt-[1.2rem]">
                         <h1 class="text-[2.6rem] font-semibold text-[#222222] leading-[3rem] tracking-[-0.052rem] break-words">{{ $collection->name }}</h1>
+
+                        @if($maker)
+                            <p class="text-[1.4rem] leading-[2rem] text-[#222222] mt-3">
+                                Presented by
+                                @if($maker->status === 'p')
+                                    <a href="{{ $maker->publicPath() }}" class="font-semibold hover:underline">{{ $maker->name }}</a>
+                                @else
+                                    {{ $maker->name }}
+                                @endif
+                            </p>
+                        @endif
 
                         @if($current && $current['dates'])
                             <p class="text-[1.4rem] leading-[2rem] text-[#222222] mt-3 font-medium" data-festival-dates>{{ $current['dates'] }}</p>
@@ -178,7 +202,7 @@
 
                 @if($page['past']->isNotEmpty())
                     <section class="mt-16" data-past-editions>
-                        <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-6">Past editions</h2>
+                        <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-6">Past</h2>
                         <div class="flex flex-col gap-4">
                             @foreach($page['past'] as $edition)
                                 {{-- Folded up, no script: the browser's own disclosure. Faded like past runs. --}}

@@ -69,6 +69,19 @@
                                     </a>
                                 </li>
                                 <li>
+                                    <a @click="handleNavigation('approve-collections')"
+                                       :class="['nav-link', currentView === 'approve-collections' ? 'bg-blue-50 text-blue-600' : '']"
+                                    >
+                                        <div class="flex items-center justify-between">
+                                            <span>Festivals</span>
+                                            <span v-if="counts.collections > 0"
+                                                  class="bg-red-500 text-white text-sm px-2 py-1 rounded-full">
+                                                {{ counts.collections }}
+                                            </span>
+                                        </div>
+                                    </a>
+                                </li>
+                                <li>
                                     <a @click="handleNavigation('approve-requests')"
                                        :class="['nav-link', currentView === 'approve-requests' ? 'bg-blue-50 text-blue-600' : '']"
                                     >
@@ -114,7 +127,6 @@
                                 <li><a @click="handleNavigation('manage-reviews')" :class="['nav-link', currentView === 'manage-reviews' ? 'bg-blue-50 text-blue-600' : '']">Reviews</a></li>
                                 <li><a @click="handleNavigation('manage-projects')" :class="['nav-link', currentView === 'manage-projects' ? 'bg-blue-50 text-blue-600' : '']">Show runs</a></li>
                                 <li><a @click="handleNavigation('manage-venues')" :class="['nav-link', currentView === 'manage-venues' ? 'bg-blue-50 text-blue-600' : '']">Venues</a></li>
-                                <li><a @click="handleNavigation('manage-collections')" :class="['nav-link', currentView === 'manage-collections' ? 'bg-blue-50 text-blue-600' : '']">Festivals</a></li>
                                 <li><a @click="handleNavigation('manage-artists')" :class="['nav-link', currentView === 'manage-artists' ? 'bg-blue-50 text-blue-600' : '']">Artists</a></li>
                                 <li><a @click="handleNavigation('manage-docks')" :class="['nav-link', currentView === 'manage-docks' ? 'bg-blue-50 text-blue-600' : '']">Docks</a></li>
                                 <li>
@@ -203,10 +215,12 @@
                                 :organizer="selectedOrganizer"
                                 :community="selectedCommunity"
                                 :venue="selectedVenue"
+                                :collection="selectedCollection"
                                 @select-event="handleEventSelect"
                                 @select-organizer="handleOrganizerSelect"
                                 @select-community="handleCommunitySelect"
                                 @select-venue="handleVenueSelect"
+                                @select-collection="handleCollectionSelect"
                                 @approved="clearSelectedEvent"
                                 @rejected="clearSelectedEvent"
                                 @organizer-approved="clearSelectedOrganizer"
@@ -229,7 +243,6 @@ import ApproveEvents from './Approval/Events.vue'
 import EventReview from './Approval/EventReview.vue'
 import ManageProjects from './Management/Projects.vue'
 import ManageVenues from './Management/Venues.vue'
-import ManageCollections from './Management/Collections.vue'
 import ManageArtists from './Management/Artists.vue'
 import ApproveOrganizers from './Approval/Organizers.vue'
 import OrganizerReview from './Approval/OrganizerReview.vue'
@@ -246,6 +259,8 @@ import SettingsAdvisories from './Settings/Advisories.vue'
 import ApproveRequests from './Approval/Requests.vue'
 import ApproveVenues from './Approval/Venues.vue'
 import VenueReview from './Approval/VenueReview.vue'
+import ApproveCollections from './Approval/Collections.vue'
+import CollectionReview from './Approval/CollectionReview.vue'
 import ManageSuggestions from './Management/Suggestions.vue'
 import ManageAnalytics from './Management/Analytics.vue'
 import AnalyticsSearch from './Management/AnalyticsSearch.vue'
@@ -259,12 +274,14 @@ const remount = ref(0)
 const selectedEvent = ref(null)
 const selectedOrganizer = ref(null)
 const selectedVenue = ref(null)
+const selectedCollection = ref(null)
 const selectedCommunity = ref(null)
 const counts = ref({
     events: 0,
     organizers: 0,
     communities: 0,
     venues: 0,
+    collections: 0,
     requests: 0,
     suggestions: 0,
     crawler: 0
@@ -279,6 +296,7 @@ const handleNavigation = (view) => {
     selectedOrganizer.value = null
     selectedCommunity.value = null
     selectedVenue.value = null
+    selectedCollection.value = null
     if (view) {
         const url = new URL(window.location)
         url.searchParams.set('view', view)
@@ -286,6 +304,7 @@ const handleNavigation = (view) => {
         url.searchParams.delete('organizerSlug')
         url.searchParams.delete('communitySlug')
         url.searchParams.delete('venueSlug')
+        url.searchParams.delete('collectionSlug')
         url.searchParams.delete('section')
         // A linked-in Users search (?search=, see Users.vue) belongs to that
         // tab only: drop it when leaving, keep it when re-clicking the same
@@ -301,6 +320,7 @@ const handleNavigation = (view) => {
         url.searchParams.delete('organizerSlug')
         url.searchParams.delete('communitySlug')
         url.searchParams.delete('venueSlug')
+        url.searchParams.delete('collectionSlug')
         url.searchParams.delete('section')
         window.history.pushState({}, '', url)
     }
@@ -327,11 +347,14 @@ const handlePopState = () => {
         fetchCommunity(communitySlug)
     } else if (urlParams.get('venueSlug')) {
         fetchVenue(urlParams.get('venueSlug'))
+    } else if (urlParams.get('collectionSlug')) {
+        fetchCollection(urlParams.get('collectionSlug'))
     } else {
         selectedEvent.value = null
         selectedOrganizer.value = null
         selectedCommunity.value = null
         selectedVenue.value = null
+        selectedCollection.value = null
     }
 }
 
@@ -377,6 +400,27 @@ const fetchVenue = async (venueSlug) => {
         selectedVenue.value = response.data
     } catch (error) {
         console.error('Error fetching venue:', error)
+    }
+}
+
+// Festival pages (collections in the code) waiting in the queue.
+const handleCollectionSelect = (collection) => {
+    if (!collection?.slug) {
+        console.error('Cannot select festival without a slug', collection)
+        return
+    }
+    selectedCollection.value = collection
+    const url = new URL(window.location)
+    url.searchParams.set('collectionSlug', collection.slug)
+    window.history.pushState({}, '', url)
+}
+
+const fetchCollection = async (collectionSlug) => {
+    try {
+        const response = await axios.get(`/api/admin/collections/${collectionSlug}`)
+        selectedCollection.value = response.data
+    } catch (error) {
+        console.error('Error fetching festival:', error)
     }
 }
 
@@ -474,6 +518,8 @@ onMounted(() => {
         fetchCommunity(communitySlug)
     } else if (urlParams.get('venueSlug')) {
         fetchVenue(urlParams.get('venueSlug'))
+    } else if (urlParams.get('collectionSlug')) {
+        fetchCollection(urlParams.get('collectionSlug'))
     }
 
     fetchCounts()
@@ -501,6 +547,9 @@ const currentComponent = computed(() => {
     if (selectedVenue.value) {
         return VenueReview
     }
+    if (selectedCollection.value) {
+        return CollectionReview
+    }
 
     const components = {
         'approve-events': ApproveEvents,
@@ -508,6 +557,7 @@ const currentComponent = computed(() => {
         'approve-communities': ApproveCommunities,
         'approve-requests': ApproveRequests,
         'approve-venues': ApproveVenues,
+        'approve-collections': ApproveCollections,
         'manage-users': ManageUsers,
         'manage-organizers': ManageOrganizers,
         'manage-events': ManageEvents,
@@ -515,7 +565,6 @@ const currentComponent = computed(() => {
         'manage-docks': ManageDocks,
         'manage-projects': ManageProjects,
         'manage-venues': ManageVenues,
-        'manage-collections': ManageCollections,
         'manage-artists': ManageArtists,
         'manage-suggestions': ManageSuggestions,
         // 'manage-analytics' is the old address of Local; links to it still work.

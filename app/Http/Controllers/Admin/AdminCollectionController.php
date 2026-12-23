@@ -3,134 +3,130 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\Comments;
 use App\Models\AuditLog;
+use App\Models\CollectionEdition;
 use App\Models\EventCollection;
-use App\Models\Organizer;
-use Illuminate\Database\UniqueConstraintViolationException;
+use App\Models\Messaging\Message;
+use App\Models\User;
+use App\Support\PhotoGallery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Mail;
 
 /**
- * Festival pages are made here, by admins only, and handed to the organizer
- * that keeps them (EventCollectionPolicy). Moderators can see the list; the
- * page itself is edited at /hosting/series/{slug}/edit.
+ * Approval Queue > Festivals: the pages invited teams added, waiting for a
+ * look (status r), as venues wait. Approve opens the page (once a published
+ * show is in it); Reject sends it back with a reason, messaged to whoever
+ * runs the team that keeps it, as a venue's team is told. Making a page and
+ * its admin-only settings live on the Festivals page and the editor
+ * (HostCollectionController).
  */
 class AdminCollectionController extends Controller
 {
-    public function index(Request $request)
+    /** Newest first, 20 a page. */
+    public function getPending()
     {
-        return EventCollection::with('editor:id,name')
+        return EventCollection::pending()
+            ->with('editor:id,name,slug')
             ->withCount('editions')
-            ->withIsPublic()
-            ->when($request->keywords, fn ($query, $keywords) => $query->where('name', 'like', '%'.addcslashes($keywords, '\\%_').'%'))
-            ->orderBy('name')
+            ->latest()
             ->paginate(20)
             ->through(fn (EventCollection $collection) => $this->present($collection));
     }
 
-    public function store(Request $request)
+    /** One festival for the review screen: the page as its keeper has it so far, and who sent it. */
+    public function show(EventCollection $collection)
     {
-        $this->authorize('create', EventCollection::class);
+        $collection->load(['editor.owner', 'editions.events' => fn ($query) => $query->select('events.id', 'events.name', 'events.status')]);
+        $creator = $collection->created_by ? User::find($collection->created_by) : null;
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'regex:/[\p{L}\p{N}]/u'],
-            'kind' => ['sometimes', 'string', Rule::in(EventCollection::KINDS)],
-            'editor_organizer_id' => ['nullable', 'integer', 'exists:organizers,id'],
-            'slug' => ['nullable', 'string', 'max:255', 'regex:'.EventCollection::SLUG_PATTERN],
+        return response()->json([
+            ...$this->present($collection),
+            'intro' => $collection->intro,
+            'image' => $collection->largeImagePath,
+            'photos' => PhotoGallery::present($collection),
+            'created_at' => $collection->created_at?->toIso8601String(),
+            'kept_by' => $collection->editor ? [
+                'organizer' => $collection->editor->only(['name', 'slug']),
+                'user' => $collection->editor->owner?->only(['name', 'email']),
+            ] : null,
+            'created_by' => $creator?->only(['name', 'email']),
+            'editions' => $collection->editions->map(fn (CollectionEdition $edition) => [
+                'id' => $edition->id,
+                'name' => $edition->name,
+                'dates' => $edition->datesLine(),
+                'current' => $edition->id === $collection->current_edition_id,
+                'shows' => $edition->events->count(),
+                'published_shows' => $edition->events->where('status', 'p')->count(),
+            ])->values(),
         ]);
-
-        $slug = ! empty($validated['slug']) ? $validated['slug'] : EventCollection::uniqueSlug($validated['name']);
-
-        try {
-            $collection = DB::transaction(function () use ($validated, $request, $slug) {
-                if (EventCollection::slugTaken($slug)) {
-                    throw ValidationException::withMessages(['slug' => self::taken($slug)]);
-                }
-
-                $collection = EventCollection::create([
-                    'kind' => $validated['kind'] ?? EventCollection::KIND_FESTIVAL,
-                    'name' => trim($validated['name']),
-                    'slug' => $slug,
-                    'editor_organizer_id' => $validated['editor_organizer_id'] ?? null,
-                    'created_by' => $request->user()->id,
-                ]);
-
-                AuditLog::record($collection, 'collection.created', $request->user(), ['editor_organizer_id' => $collection->editor_organizer_id]);
-
-                return $collection;
-            });
-        } catch (UniqueConstraintViolationException) {
-            // Two admins at once: the second finds the address taken after all.
-            throw ValidationException::withMessages(['slug' => self::taken($slug)]);
-        }
-
-        return response()->json(['collection' => $this->present($collection->load('editor:id,name')->loadCount('editions'))], 201);
     }
 
-    /** Its name, address and who keeps the page. */
-    public function update(Request $request, EventCollection $collection)
+    /** Approved: the page opens once a published show is in it. A page sent back can be approved too. */
+    public function approve(Request $request, EventCollection $collection)
     {
-        $this->authorize('update', $collection);
+        $this->authorize('approve', $collection);
 
-        $validated = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:255', 'regex:/[\p{L}\p{N}]/u'],
-            'editor_organizer_id' => ['sometimes', 'nullable', 'integer', 'exists:organizers,id'],
-            'slug' => ['sometimes', 'required', 'string', 'max:255', 'regex:'.EventCollection::SLUG_PATTERN],
-        ]);
+        DB::transaction(function () use ($collection) {
+            // Under a lock on the row, so Approve and Reject never cross.
+            $locked = EventCollection::whereKey($collection->id)->lockForUpdate()->first();
+            abort_if(! $locked, 404);
+            abort_if($locked->status === EventCollection::STATUS_PUBLISHED, 422, 'This festival is already approved.');
+            $locked->update(['status' => EventCollection::STATUS_PUBLISHED]);
+        });
+        $collection->refresh();
 
-        if (isset($validated['name'])) {
-            $validated['name'] = trim($validated['name']);
-        }
+        AuditLog::record($collection, 'collection.approved', $request->user());
 
-        if (isset($validated['editor_organizer_id']) && ! Organizer::whereKey($validated['editor_organizer_id'])->exists()) {
-            throw ValidationException::withMessages(['editor_organizer_id' => 'That organizer does not exist.']);
-        }
+        $this->tellKeeper($collection, "Your festival page {$collection->name} has been approved! It opens to visitors once a published show is in one of its editions.", 'approved');
 
-        try {
-            // One transaction under a lock on the row: the address check, the
-            // write, the redirect the updated hook keeps for the old address
-            // and the audit row land together, and two admins' edits queue up.
-            $collection = DB::transaction(function () use ($request, $validated, $collection) {
-                $collection = EventCollection::whereKey($collection->id)->lockForUpdate()->firstOrFail();
-
-                if (isset($validated['slug']) && $validated['slug'] !== $collection->slug && EventCollection::slugTaken($validated['slug'], $collection->id)) {
-                    throw ValidationException::withMessages(['slug' => self::taken($validated['slug'])]);
-                }
-
-                $before = $collection->only(array_keys($validated));
-                $collection->update($validated);
-
-                if ($collection->wasChanged()) {
-                    AuditLog::record($collection, 'collection.updated', $request->user(), ['before' => $before, 'after' => $collection->only(array_keys($validated))]);
-                }
-
-                return $collection;
-            });
-        } catch (UniqueConstraintViolationException) {
-            // Two admins at once: the second finds the address taken after all.
-            throw ValidationException::withMessages(['slug' => self::taken($validated['slug'] ?? $collection->slug)]);
-        }
-
-        return response()->json(['collection' => $this->present($collection->load('editor:id,name')->loadCount('editions'))]);
+        return response()->json(['message' => 'Festival approved', 'collection' => $this->present($collection->load('editor:id,name,slug')->loadCount('editions'))]);
     }
 
-    private static function taken(string $slug): string
+    /** Sent back with a reason, told to whoever runs the team that keeps it. Its keeper can send it again. */
+    public function reject(Request $request, EventCollection $collection)
     {
-        return "The address \"{$slug}\" is taken.";
+        $this->authorize('approve', $collection);
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+        DB::transaction(function () use ($collection) {
+            $locked = EventCollection::whereKey($collection->id)->lockForUpdate()->first();
+            abort_if(! $locked, 404);
+            abort_if($locked->status === EventCollection::STATUS_PUBLISHED, 422, 'This festival is already approved. Ask an admin to take it down instead.');
+            $locked->update(['status' => EventCollection::STATUS_REJECTED]);
+        });
+        $collection->refresh();
+
+        // The reason lives here and in the owner's message; no column holds it (see rejectionReason()).
+        AuditLog::record($collection, 'collection.rejected', $request->user(), ['reason' => $validated['reason']]);
+
+        $this->tellKeeper($collection, "We've reviewed your festival page {$collection->name} and have some feedback that needs to be addressed.\n\nReason: {$validated['reason']}\n\nOnce it is changed, send it for review again from your Festivals page.", 'rejected');
+
+        return response()->json(['message' => 'Festival sent back', 'collection' => $this->present($collection->load('editor:id,name,slug')->loadCount('editions'))]);
     }
 
-    /** Taken off the site; its editions and picks stay with the soft-deleted row, so a restore is possible. */
-    public function destroy(Request $request, EventCollection $collection)
+    /**
+     * As a venue's team is told: an in-app message to whoever runs the team
+     * that keeps the page (the thread is on the organizer, which has an
+     * owner; a collection has none), and an email, unless the moderator
+     * acting is that owner, or nobody keeps the page.
+     */
+    private function tellKeeper(EventCollection $collection, string $text, string $type): void
     {
-        $this->authorize('delete', $collection);
+        $team = $collection->editor;
 
-        $collection->delete();
+        if (! $team || ! $team->user_id || (int) $team->user_id === (int) auth()->id()) {
+            return;
+        }
 
-        AuditLog::record($collection, 'collection.deleted', $request->user());
+        Message::notification($team, $text, $team->slug);
 
-        return response()->json(['deleted' => true]);
+        if ($owner = $team->owner) {
+            // Queued: the status has already changed, so a mail-server hiccup must
+            // not turn the moderator's click into an error.
+            Mail::to($owner)->queue(new Comments($team, $text, $type));
+        }
     }
 
     /** @return array<string, mixed> */
@@ -139,14 +135,15 @@ class AdminCollectionController extends Controller
         return [
             'id' => $collection->id,
             'kind' => $collection->kind,
+            'status' => $collection->status,
             'name' => $collection->name,
             'slug' => $collection->slug,
+            'thumbImagePath' => $collection->thumbImagePath,
+            'largeImagePath' => $collection->largeImagePath,
             'public_url' => $collection->publicPath(),
             'edit_url' => '/hosting/'.EventCollection::PATH_PREFIX.'/'.$collection->slug.'/edit',
-            'editions_count' => $collection->editions_count,
-            'editor' => $collection->editor?->only(['id', 'name']),
-            // From the list query (withIsPublic); a single row asks on its own.
-            'is_public' => (bool) ($collection->is_public ?? $collection->isPublic()),
+            'editions_count' => $collection->editions_count ?? $collection->editions()->count(),
+            'editor' => $collection->editor?->only(['id', 'name', 'slug']),
         ];
     }
 }

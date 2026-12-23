@@ -74,6 +74,16 @@
             </a>
         @endif
 
+        {{-- Festivals, as in the desktop dropdown: admins and invited teams. --}}
+        @if(auth()->user()->isAdmin() || auth()->user()->festivalsForMenu())
+            <a href="/hosting/festivals" class="flex items-center justify-between text-2xl py-4" data-menu-festivals>
+                Festivals
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 18l6-6-6-6"/>
+                </svg>
+            </a>
+        @endif
+
         <a href="/communities" class="flex items-center justify-between text-2xl py-4">
             Communities
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

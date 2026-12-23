@@ -262,6 +262,9 @@ test('starting the clock writes that one column, leaves the copy in hand clean, 
     app(SetFeaturedRank::class)->handle($event, 5);
     $this->travelTo('2026-12-16 10:00:00');
 
+    // Still waiting: no clock. Public (written past the hook here): it starts.
+    expect(app(SetFeaturedRank::class)->startClock($event))->toBeFalse();
+    Event::withoutGlobalScopes()->whereKey($event->id)->toBase()->update(['status' => 'p']);
     expect(app(SetFeaturedRank::class)->startClock($event))->toBeTrue();
 
     expect($event->featured_decay_at->toDateTimeString())->toBe('2026-12-19 10:00:00')
@@ -289,6 +292,29 @@ test('an unfeature that landed between the publisher\'s read and its write wins:
         ->and($event->featured_rank)->toBe(0)
         ->and($event->featured_decay_at)->toBeNull()
         ->and(AuditLog::where('action', SetFeaturedRank::AUDIT_CLOCK)->exists())->toBeFalse();
+});
+
+test('a feature that lands while the event is being published still gets a clock, whichever write comes last', function () {
+    $this->travelTo('2026-12-16 10:00:00');
+    $make = fn () => Event::factory()->create(['status' => 'e', 'timezone' => 'UTC', 'embargo_date' => '2026-12-18 09:00:00']);
+    $read = fn (Event $event) => Event::withoutGlobalScopes()->find($event->id);
+
+    // The publisher read rank 0, then the admin featured it, then the publisher wrote.
+    $first = $make();
+    $publisher = $read($first);
+    app(SetFeaturedRank::class)->handle($read($first), 5, $this->admin);
+    $publisher->update(['status' => 'p']);
+
+    // The admin read it waiting, then it was published, then the admin's click wrote.
+    $second = $make();
+    $admins = $read($second);
+    $read($second)->update(['status' => 'p']);
+    app(SetFeaturedRank::class)->handle($admins, 5, $this->admin);
+
+    foreach ([$first, $second] as $event) {
+        expect($read($event)->featured_rank)->toBe(5)
+            ->and($read($event)->featured_decay_at?->toDateTimeString())->toBe('2026-12-19 10:00:00');
+    }
 });
 
 test('two publish paths at once start the clock once', function () {

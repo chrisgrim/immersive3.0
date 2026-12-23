@@ -156,6 +156,30 @@ describe('nav-profile.vue', () => {
         });
     });
 
+    describe('Festivals link', () => {
+        const hrefs = async (user) => {
+            const wrapper = makeWrapper(user);
+            await wrapper.find('.cursor-pointer').trigger('click');
+            return wrapper.findAll('aside a').map((a) => a.attributes('href'));
+        };
+
+        it('shows Festivals directly under Venues for the team of an invited organizer', async () => {
+            const links = await hrefs({ ...baseUser, organizer: { name: 'Acme Immersive Co' }, festivals: true });
+            expect(links.indexOf('/hosting/festivals')).toBe(links.indexOf('/hosting/venues') + 1);
+        });
+
+        it('shows it for an admin, invitation or not', async () => {
+            const wrapper = makeWrapper({ ...baseUser, organizer: null, isAdmin: true, isCurator: true, festivals: false });
+            await wrapper.find('.cursor-pointer').trigger('click');
+            expect(wrapper.find('a[href="/hosting/festivals"]').text()).toContain('Festivals');
+        });
+
+        it('hides it from an organizer that was not invited and keeps no festival, and from a plain user', async () => {
+            expect(await hrefs({ ...baseUser, organizer: { name: 'Acme Immersive Co' }, festivals: false })).not.toContain('/hosting/festivals');
+            expect(await hrefs({ ...baseUser, organizer: null })).not.toContain('/hosting/festivals');
+        });
+    });
+
     describe('avatar variants', () => {
         it('renders a <picture>/<img> when the user has a thumbImagePath', () => {
             const wrapper = makeWrapper({

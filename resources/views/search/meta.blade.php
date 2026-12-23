@@ -17,5 +17,10 @@
         ? collect($searchedCategories)->first()
         : null;
 @endphp
+@if($whatsNew ?? false)
+<title>What's New - Everything Immersive</title>
+<link rel="canonical" href="{{ route('whatsnew') }}" />
+@else
 <title>{{ $canonicalCategory ? $canonicalCategory->name : 'Search Events' }} - Everything Immersive</title>
 <link rel="canonical" href="{{ $canonicalCategory ? route('search', ['category' => $canonicalCategory->id, 'searchType' => 'allEvents']) : route('search') }}" />
+@endif

@@ -1,5 +1,6 @@
 <?php
 
+use App\Mcp\Tools\AllowFestivals;
 use App\Mcp\Tools\AttachEventImage;
 use App\Mcp\Tools\CopyCredits;
 use App\Mcp\Tools\CreateEventDraft;
@@ -216,6 +217,27 @@ test('every moderator tool refuses an organizer, and a moderator whose token lac
         ->and($plain->fresh()->isLinked())->toBeFalse()
         ->and($spare->fresh()->merged_into_id)->toBeNull()
         ->and($spareArtist->fresh()->merged_into_id)->toBeNull();
+});
+
+test('allow-festivals is an admin\'s alone: an organizer, a moderator with or without the scope, and an admin\'s assistant without it are all refused', function () {
+    $owner = tenantUser();
+    $organizer = tenantOrganizer($owner);
+
+    foreach ([
+        [$owner, ['mcp:use']],
+        [tenantUser('m'), ['mcp:use']],
+        [tenantUser('m'), ['mcp:use', User::MODERATE_SCOPE]],
+        // The OAuth grant an admin's assistant gets: mcp:use only.
+        [tenantUser('a'), ['mcp:use']],
+    ] as [$user, $scopes]) {
+        viaToken($user, $scopes)->tool(AllowFestivals::class, ['organizer' => $organizer->slug, 'allowed' => true])->assertHasErrors()->assertSee('Admins only');
+    }
+
+    expect($organizer->fresh()->allowsFestivals())->toBeFalse();
+
+    // A key an admin minted with moderator powers on purpose.
+    viaToken(tenantUser('a'), ['mcp:use', User::MODERATE_SCOPE])->tool(AllowFestivals::class, ['organizer' => $organizer->slug, 'allowed' => true])->assertOk();
+    expect($organizer->fresh()->allowsFestivals())->toBeTrue();
 });
 
 test('set-credits stays on your own side, and reads the same either way', function () {

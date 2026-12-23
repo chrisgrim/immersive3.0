@@ -3,21 +3,24 @@
 namespace App\Policies;
 
 use App\Models\EventCollection;
+use App\Models\Organizer;
 use App\Models\User;
 
 /**
- * Festival pages are invite only: admins make them and hand them to an
- * organizer, whose team then keeps the page. Moderator branches key on
- * User::isModerator()/isAdmin(), never on type.
+ * Festival pages are by invitation: an admin makes one (published at once),
+ * or the team of an organizer an admin invited through the MCP tool
+ * allow-festivals makes one, which waits for a moderator. Moderator branches
+ * key on User::isModerator()/isAdmin(), never on type.
  */
 class EventCollectionPolicy
 {
-    /** Making one, deleting one, and choosing who keeps it or its address: admins only. */
+    /** Adding a festival: admins, and anyone on an organizer that was invited. */
     public function create(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->isAdmin() || Organizer::belongingTo($user)->where('can_create_festivals', true)->exists();
     }
 
+    /** Its address and who keeps it (the editor's admin-only settings): admins only. */
     public function update(User $user, EventCollection $collection): bool
     {
         return $user->isAdmin();
@@ -28,6 +31,12 @@ class EventCollectionPolicy
         return $user->isAdmin();
     }
 
+    /** Approving or sending back a page in the queue: moderators and admins, as for venues. */
+    public function approve(User $user, EventCollection $collection): bool
+    {
+        return $user->isModerator();
+    }
+
     /** The page itself (words, photo, editions, shows): the keeper's team, or staff. */
     public function edit(User $user, EventCollection $collection): bool
     {
@@ -35,8 +44,6 @@ class EventCollectionPolicy
             return true;
         }
 
-        $editor = $collection->editor;
-
-        return $editor !== null && $user->belongsToOrganization($editor);
+        return $collection->isKeptBy($user);
     }
 }

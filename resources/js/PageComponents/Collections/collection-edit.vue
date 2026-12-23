@@ -26,6 +26,13 @@
 
                             <div class="w-full flex flex-col md:items-center overflow-y-auto max-h-[calc(100vh-11rem)] md:max-h-[calc(100vh-20rem)]">
                                 <div class="w-full space-y-10 lg-air:max-w-[40rem] p-10 mb-20">
+                                    <!-- Not open to visitors yet: why (in review, sent back, no published show). -->
+                                    <div v-if="page.status_note" class="p-6 rounded-2xl text-xl font-normal" :class="page.status === 'n' ? 'bg-[#fff1f0] text-[#b45309]' : 'bg-neutral-100 text-neutral-700'" data-status-note>
+                                        <p>{{ page.status_note }}</p>
+                                        <p v-if="page.status === 'n' && page.rejection_reason" class="mt-2 text-neutral-700">Reason: {{ page.rejection_reason }}</p>
+                                        <button v-if="page.status === 'n'" type="button" :disabled="busy" class="mt-4 px-6 py-3 rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50" data-send-again @click="sendAgain">Send again</button>
+                                    </div>
+
                                     <button @click="handleNavigation('Name')" :class="cardClass('Name')">
                                         <h3 class="text-xl font-semibold mb-4 text-black">Name and info</h3>
                                         <p class="text-4xl text-neutral-600 mb-4 break-words hyphens-auto overflow-hidden">{{ page.name || 'No name set' }}</p>
@@ -44,6 +51,13 @@
                                         <h3 class="text-xl font-semibold mb-4 text-black">Editions and shows</h3>
                                         <p class="text-4xl text-neutral-600">{{ page.editions.length }}</p>
                                         <p class="text-neutral-500 text-2xl">{{ page.editions.length === 1 ? 'edition' : 'editions' }}<span v-if="currentEdition"> · {{ currentEdition.name }} is current, {{ currentEdition.events.length }} {{ currentEdition.events.length === 1 ? 'show' : 'shows' }}</span></p>
+                                    </button>
+
+                                    <!-- Admins only: the address, who keeps the page, and taking it down. -->
+                                    <button v-if="page.manage" @click="handleNavigation('Settings')" :class="cardClass('Settings')" data-settings-card>
+                                        <h3 class="text-xl font-semibold mb-4 text-black">Settings <span class="ml-2 text-lg font-medium px-3 py-1 rounded-full bg-neutral-200 text-neutral-700 align-middle">Admin</span></h3>
+                                        <p class="text-2xl text-neutral-600 break-all">{{ page.public_url }}</p>
+                                        <p class="text-neutral-500 text-2xl">Kept by {{ page.editor?.name ?? 'nobody yet (staff)' }}</p>
                                     </button>
                                 </div>
                             </div>
@@ -216,13 +230,45 @@
                                         </div>
                                     </div>
                                 </main>
+
+                                <main v-else-if="currentStep === 'Settings' && page.manage" class="w-full min-h-fit" data-settings>
+                                    <!-- Admins only (EventCollectionPolicy::update/delete): what the old
+                                         admin screen held. The keeper's team never sees this section. -->
+                                    <h2>Settings</h2>
+                                    <p class="text-gray-500 mt-4">Admins only. The page's address and the organizer it belongs to.</p>
+
+                                    <p class="text-black font-medium mt-10 mb-2">Address</p>
+                                    <div class="flex items-center rounded-2xl border border-[#222222] overflow-hidden focus-within:shadow-focus-black">
+                                        <span class="pl-4 text-neutral-500 flex-shrink-0">{{ addressPrefix }}</span>
+                                        <input v-model="settings.slug" type="text" maxlength="255" autocomplete="off" class="flex-1 min-w-0 p-4 border-0 text-2xl focus:ring-0 focus:outline-none" data-settings-slug />
+                                    </div>
+                                    <p class="text-gray-500 mt-2">A changed address keeps the old one as a redirect.</p>
+
+                                    <p class="text-black font-medium mt-10 mb-2">Belongs to</p>
+                                    <div v-if="settings.editor" class="flex items-center justify-between gap-4 p-4 rounded-2xl border border-[#222222]" data-settings-editor>
+                                        <span class="text-2xl text-black truncate">{{ settings.editor.name }}</span>
+                                        <button type="button" class="flex-shrink-0 underline" @click="settings.editor = null">Change</button>
+                                    </div>
+                                    <p v-else class="text-neutral-500">A festival always belongs to an organizer. Find the new one by name.</p>
+                                    <input v-if="!settings.editor" v-model="editorSearch" type="search" autocomplete="off" placeholder="Find an organizer by name" class="mt-3 w-full p-3 border rounded-xl border-neutral-300 focus:border-[#222222]" data-settings-editor-search @input="findOrganizers" />
+                                    <div v-if="editorResults.length" class="mt-2 border border-neutral-200 rounded-2xl overflow-hidden divide-y divide-neutral-100" data-settings-editor-results>
+                                        <button v-for="organizer in editorResults" :key="organizer.id" type="button" class="w-full text-left p-3 hover:bg-neutral-50" @click="settings.editor = organizer; editorResults = []; editorSearch = ''">{{ organizer.name }}</button>
+                                    </div>
+
+                                    <div class="mt-10 flex flex-wrap gap-4">
+                                        <button type="button" class="px-6 py-3 rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50" :disabled="busy || !settings.editor" data-settings-save @click="saveSettings">Save settings</button>
+                                        <button type="button" class="px-6 py-3 rounded-lg border border-red-600 text-red-600 hover:bg-red-50 disabled:opacity-50" :disabled="busy" data-settings-delete @click="removeFestival">Delete this festival</button>
+                                    </div>
+                                </main>
                             </div>
                         </div>
                     </div>
 
                     <div class="flex border-t border-gray-200 bg-white h-32 justify-end items-center fixed bottom-0 inset-x-0 z-[401] md:static md:z-auto">
                         <div class="px-8 py-6 flex gap-4">
+                            <!-- Settings has its own Save: this one saves the words and the photo. -->
                             <button
+                                v-if="currentStep !== 'Settings'"
                                 @click="save"
                                 :disabled="busy"
                                 class="px-6 py-3 rounded-lg transition-colors"
@@ -323,6 +369,13 @@ const run = async (call, done, resetsWords = false) => {
 };
 
 const base = () => page.value.edit_base;
+// "/festival/", from the page's own address: the server spells it once (EventCollection::PATH_PREFIX).
+const addressPrefix = computed(() => page.value.public_url.slice(0, page.value.public_url.lastIndexOf('/') + 1));
+
+// Sent back by a moderator: words typed and not saved yet go with it.
+const sendAgain = async () => {
+    if (await save()) await run(() => axios.post(`${base()}/submit`), 'Sent for review');
+};
 
 // Update saves the words, then the photo if it changed. Words typed while
 // it was saving are kept: the form takes the server's copy only if it still
@@ -431,6 +484,55 @@ const addShow = async (edition, hit) => {
 };
 
 const removeShow = (edition, event) => run(() => axios.delete(`${base()}/editions/${edition.id}/events/${event.id}`), event.name ? `Removed ${event.name}` : 'Removed the show');
+
+// ----- admin-only settings -----
+
+const settings = reactive({ slug: props.collection.slug, editor: props.collection.editor });
+const editorSearch = ref('');
+const editorResults = ref([]);
+let editorTimer = null;
+
+const findOrganizers = () => {
+    clearTimeout(editorTimer);
+    const term = editorSearch.value.trim();
+    if (!term) {
+        editorResults.value = [];
+        return;
+    }
+    editorTimer = setTimeout(async () => {
+        try {
+            const response = await axios.get('/api/admin/manage/organizers', { params: { search: term } });
+            if (editorSearch.value.trim() === term) editorResults.value = (response.data.data ?? []).map((organizer) => ({ id: organizer.id, name: organizer.name }));
+        } catch {
+            editorResults.value = [];
+        }
+    }, 250);
+};
+
+// A changed address moves the editor too: the page reloads at the new one.
+const saveSettings = async () => {
+    const saved = await run(() => axios.post(`${base()}/settings`, {
+        slug: settings.slug.trim(),
+        editor_organizer_id: settings.editor.id,
+    }), 'Settings saved');
+    if (saved && saved.data.edit_base !== props.collection.edit_base) {
+        window.location.href = `${saved.data.edit_base}/edit`;
+    } else if (saved) {
+        Object.assign(settings, { slug: saved.data.slug, editor: saved.data.editor });
+    }
+};
+
+const removeFestival = async () => {
+    if (!confirm(`Delete ${page.value.name}? Its page goes off the site.`)) return;
+    busy.value = true;
+    try {
+        const response = await axios.delete(base());
+        window.location.href = response.data.redirect ?? page.value.festivals_url;
+    } catch (failure) {
+        show(false, failure.response?.data?.message ?? 'That did not work. Please try again.');
+        busy.value = false;
+    }
+};
 
 // vuedraggable has moved the row by the time @end fires, so the order the
 // edition had is taken at @start and put back if the server refuses the new

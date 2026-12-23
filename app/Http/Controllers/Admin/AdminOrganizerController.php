@@ -351,6 +351,7 @@ class AdminOrganizerController extends Controller
                 'This organizer has a live event. Remove it from Manage > Organizers instead.'
             );
             abort_if($organizer->holdsProjects(), 422, 'This organizer still makes or keeps a show run. Reassign it first.');
+            abort_if($organizer->holdsFestivals(), 422, Organizer::HOLDS_FESTIVAL);
 
             $organizer->nameChangeRequests()->where('status', 'pending')->update(['status' => 'withdrawn']);
             AuditLog::record($organizer, 'organizer.removed', $request->user(), ['reason' => $validated['reason']]);

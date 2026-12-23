@@ -38,6 +38,8 @@ export function useSearchResults({ searchedEvents, pins: initialPins } = {}) {
         request.delete('page');
         request.set('pages', depth);
         request.set('include_pins', '0');
+        // What's New lists featured events first; a search never does.
+        if (window.location.pathname === '/whatsnew') request.set('whatsnew', '1');
         // Same search going deeper: keep its analytics id.
         if (events.value.search_id) request.set('sid', events.value.search_id);
 

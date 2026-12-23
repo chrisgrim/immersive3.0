@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * in editions. A festival is the first kind (`kind` = festival); a connected
  * series under different names may come later. Pages are made by admins
  * only and handed to an organizer to keep (editor_organizer_id). Nothing on
- * the site says "collection": people see a festival at /series/{slug}.
+ * the site says "collection": people see a festival at /festival/{slug}.
  *
  * New tables only: the old code keeps running against them.
  */

@@ -430,6 +430,13 @@ Route::middleware(['auth:sanctum', 'moderator', 'throttle:600,1,api351:'])->grou
                 Route::POST('/venue-claims/{claim}/reject', 'reject');
             });
 
+            // Festival pages (collections) invited teams added
+            Route::controller(AdminCollectionController::class)->group(function () {
+                Route::GET('/collections', 'getPending');
+                Route::POST('/collections/{collection}/approve', 'approve');
+                Route::POST('/collections/{collection}/reject', 'reject');
+            });
+
             // Event suggestions from the public footer form
             Route::controller(AdminEventSuggestionController::class)->group(function () {
                 Route::GET('/suggestions', 'index');
@@ -526,13 +533,9 @@ Route::middleware(['auth:sanctum', 'moderator', 'throttle:600,1,api351:'])->grou
             Route::POST('/projects/{project}/dissolve', 'dissolve');
         });
 
-        // Festival pages (collections): made by admins, handed to an organizer to keep
-        Route::controller(AdminCollectionController::class)->group(function () {
-            Route::GET('/collections', 'index');
-            Route::POST('/collections', 'store');
-            Route::PATCH('/collections/{collection}', 'update');
-            Route::DELETE('/collections/{collection}', 'destroy');
-        });
+        // Festival pages (collections): one for the review screen. Making one
+        // and its settings are on the site (HostCollectionController).
+        Route::GET('/collections/{collection}', [AdminCollectionController::class, 'show']);
 
         Route::controller(AdminLinkRequestController::class)->group(function () {
             Route::GET('/link-requests', 'index');

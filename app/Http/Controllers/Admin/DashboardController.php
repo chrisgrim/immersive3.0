@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Curated\Community;
 use App\Models\Event;
+use App\Models\EventCollection;
 use App\Models\EventSuggestion;
 use App\Models\NameChangeRequest;
 use App\Models\Organizer;
@@ -42,6 +43,8 @@ class DashboardController extends Controller
                 + ProjectLinkRequest::pending()->whereNotNull('escalated_at')->count(),
             // Venues added by teams, waiting for a look.
             'venues' => Venue::where('status', Venue::PENDING)->whereNull('merged_into_id')->count(),
+            // Festival pages invited teams added, waiting for a look.
+            'collections' => EventCollection::pending()->count(),
             'suggestions' => EventSuggestion::where('status', 'pending')->count(),
             'crawler' => Event::crawlerDrafts()->count(),
         ]);

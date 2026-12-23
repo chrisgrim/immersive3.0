@@ -54,11 +54,9 @@ class SitemapController extends Controller
         $projects = Project::whereHas('runs', fn ($query) => $query->where('status', Event::STATUS_PUBLISHED))
             ->get(['id', 'slug', 'updated_at']);
 
-        // Exactly the pages CollectionController::show opens to visitors: a
-        // festival with a published listing in one of its editions.
-        $collections = EventCollection::query()
-            ->whereHas('editions.events', fn ($query) => $query->where('status', Event::STATUS_PUBLISHED))
-            ->get(['id', 'slug', 'updated_at']);
+        // Exactly the pages CollectionController::show opens to visitors: an
+        // approved festival with a published listing in one of its editions.
+        $collections = EventCollection::public()->get(['id', 'slug', 'updated_at']);
 
         // Exactly the pages VenueController::show opens.
         $venues = Venue::where('status', Venue::APPROVED)
