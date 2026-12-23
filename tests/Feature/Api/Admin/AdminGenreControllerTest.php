@@ -197,6 +197,9 @@ test('a tag type outside the three is refused', function () {
         ->assertStatus(422)
         ->assertJsonValidationErrors(['admin']);
     $this->postJson('/api/admin/settings/genres', ['name' => 'New One', 'admin' => 2])->assertCreated()->assertJsonPath('admin', 2);
+    // True and false still mean Admin and Guest.
+    $this->patchJson("/api/admin/settings/genres/{$genre->id}", ['admin' => true])->assertOk()->assertJsonPath('admin', 1);
+    $this->patchJson("/api/admin/settings/genres/{$genre->id}", ['admin' => false])->assertOk()->assertJsonPath('admin', 0);
 });
 
 test('update with only name re-slugs the genre', function () {

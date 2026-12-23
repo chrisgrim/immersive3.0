@@ -162,6 +162,18 @@ describe('Profile/Pages/SavedSearchesEdit.vue', () => {
             expect(() => mountEdit()).not.toThrow();
         });
 
+        it('a tag the filters do not offer (Link only) keeps a chip that takes it off', async () => {
+            axios.get.mockImplementation((url) => Promise.resolve({ data: url.includes('genres') ? [{ id: 8, name: 'Horror' }] : [] }));
+            const draft = makeDraft(); draft.criteria.tags = [8, 1908];
+            const wrapper = mountEdit({ draft });
+            await flushPromises();
+            const chips = wrapper.findAllComponents({ name: 'dropdown-list' }).map((l) => l.props('selections')).find((l) => l.some((g) => g.id === 8))
+                ?? wrapper.vm.$.setupState.selectedGenreObjects;
+            expect(chips).toEqual([{ id: 8, name: 'Horror' }, { id: 1908, name: 'Tag from an event page' }]);
+            wrapper.vm.$.setupState.removeGenre(chips[1]);
+            expect(wrapper.emitted('update:draft').at(-1)[0].criteria.tags).toEqual([8]);
+        });
+
         it('drops a selected category that is no longer applicable when switching modes', async () => {
             // Regression coverage: the watcher on criteria.searchType prunes
             // categories.value.filter to only ones still applicable to the

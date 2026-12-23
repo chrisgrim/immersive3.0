@@ -372,6 +372,7 @@ const maxPrice = 1000;
 
 const allCategories = ref([]);
 const allGenres = ref([]);
+const genresLoaded = ref(false);
 
 // Categories are attendance-type-specific (applicable_attendance_types: 1 =
 // in-person, 2 = at-home) — same rule the nav's own filters dropdown applies.
@@ -394,8 +395,13 @@ const availableGenres = computed(() => (
 const selectedCategoryObjects = computed(() => (
     props.draft.criteria.categories.map((id) => allCategories.value.find((c) => c.id === id)).filter(Boolean)
 ));
+// The list holds only the tags the filters offer. One picked by its link on an
+// event's page (a Link only tag) isn't in it, but still narrows the search, so
+// it keeps a chip that can be taken off.
 const selectedGenreObjects = computed(() => (
-    props.draft.criteria.tags.map((id) => allGenres.value.find((g) => g.id === id)).filter(Boolean)
+    props.draft.criteria.tags
+        .map((id) => allGenres.value.find((g) => g.id === id) ?? (genresLoaded.value ? { id, name: 'Tag from an event page' } : null))
+        .filter(Boolean)
 ));
 
 const addCategory = (item) => {
@@ -432,6 +438,7 @@ onMounted(async () => {
         ]);
         allCategories.value = categoriesRes.data;
         allGenres.value = genresRes.data;
+        genresLoaded.value = true;
     } catch (error) {
         console.error('[saved-search-edit] failed to load filter data', error);
     }

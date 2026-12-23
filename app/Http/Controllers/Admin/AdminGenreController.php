@@ -47,6 +47,8 @@ class AdminGenreController extends Controller
 
     public function store(Request $request)
     {
+        $this->typeAsNumber($request);
+
         $request->validate([
             'name' => 'required|string|max:255|unique:genres,name',
             'rank' => 'integer|min:0',
@@ -82,6 +84,8 @@ class AdminGenreController extends Controller
 
     public function update(Request $request, Genre $genre)
     {
+        $this->typeAsNumber($request);
+
         // If only updating rank
         if ($request->has('rank') && count($request->all()) === 1) {
             $request->validate([
@@ -165,5 +169,13 @@ class AdminGenreController extends Controller
         $genre->delete();
 
         return response()->json(['message' => 'Genre deleted successfully']);
+    }
+
+    /** `admin` was once true or false: Admin and Guest, sent either way. */
+    private function typeAsNumber(Request $request): void
+    {
+        if (is_bool($request->input('admin'))) {
+            $request->merge(['admin' => (int) $request->input('admin')]);
+        }
     }
 }

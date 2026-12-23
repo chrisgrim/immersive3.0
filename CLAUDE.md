@@ -131,6 +131,9 @@ GitHub Actions (`.github/workflows/deploy.yml`). ⚠️ **Manual only:** a `push
 - **Audit trail** `mcp_tool_calls` (one row per request: user, token, app, tool, status, duration). Nightly: `passport:purge`, `mcp:prune-oauth-clients`.
 - **Tests**: `tests/Feature/Mcp/` — `McpAuthTest` (HTTP auth), `OauthFlowTest` (the whole flow), `McpCrossTenantTest` (every tool from the wrong side of the boundary). Real-client check: `claude mcp add --transport http ei http://ei.test/mcp` and approve in the browser.
 
+### Tags (genres)
+- `genres.admin` is the Type on the admin Tags screen, three values (`Genre::TYPES`): 0 Guest (plain text), 1 Admin (a link on the event page and in the filters), 2 Link only (a link, in no filter list). `admin = true` in a query means 1 alone; whether a tag links is `Genre::isLinked()`. A tag typed on an event starts as Guest whoever adds it.
+
 ## Festival pages
 
 - **What**: a page at `/festival/{slug}` gathering published listings from any organizer, in editions (model `EventCollection`, table `collections`, kind `festival`; `CollectionEdition`; pivot `collection_edition_event`). Visitors never see the word collection. Public page `CollectionController` + `collections/show.blade.php` (tiles show picture, name and tagline only); editor `Creation/HostCollectionController` + `Collections/collection-edit.vue` at `/hosting/festival/{slug}/edit` for the keeper's team and staff (`EventCollectionPolicy::edit`).
