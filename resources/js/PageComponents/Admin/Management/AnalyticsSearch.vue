@@ -82,6 +82,8 @@ const openSection = (name) => {
     window.history.pushState({ analyticsSection: name }, '', url)
     section.value = name
     window.scrollTo(0, 0)
+    // On a wide window the dashboard's own column scrolls, not the page.
+    document.querySelector('[data-admin-scroll]')?.scrollTo?.(0, 0)
 }
 
 const closeSection = () => {

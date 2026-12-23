@@ -2,11 +2,14 @@
     <div class="h-[calc(100vh-12rem)] flex flex-col md:h-[calc(100vh-12rem)] max-h-[calc(100vh-10rem)]">
         <!-- Fixed Header Section -->
         <div class="flex-none">
-            <div class="flex justify-between items-center mb-6">
-                <h1 class="text-2xl font-bold">Tags</h1>
+            <div class="flex justify-between items-center gap-6 mb-6">
+                <div>
+                    <h1 class="text-2xl font-bold">Tags</h1>
+                    <p class="mt-2 text-xl text-gray-500">Admin: a link on the event page, and in the filters. Link only: a link, not in the filters. Guest: plain text.</p>
+                </div>
                 <button 
                     @click="showCreateModal = true"
-                    class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-xl"
+                    class="shrink-0 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-xl"
                 >
                     Add New Tag
                 </button>
@@ -26,6 +29,7 @@
                     >
                         <option value="">All Types</option>
                         <option value="1">Admin</option>
+                        <option value="2">Link only</option>
                         <option value="0">Guest</option>
                     </select>
                 </div>
@@ -109,11 +113,13 @@
                         <td class="px-6 py-4">
                             <select 
                                 :value="tag.admin"
+                                @focus="storeOriginalValue($event)"
                                 @change="checkAndUpdateField(tag, 'admin', $event)"
                                 class="px-2 py-1 w-full md:w-auto border-b border-transparent hover:border-gray-300 focus:border-blue-500 focus:outline-none text-xl"
                             >
                                 <option :value="0">Guest</option>
                                 <option :value="1">Admin</option>
+                                <option :value="2">Link only</option>
                             </select>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-xl">
@@ -210,6 +216,7 @@
                                         class="w-full text-xl border border-neutral-400 focus:border-black focus:shadow-[0_0_0_1.5px_black] rounded-2xl p-4 bg-white"
                                     >
                                         <option :value="1">Admin</option>
+                                        <option :value="2">Link only</option>
                                         <option :value="0">Guest</option>
                                     </select>
                                 </div>

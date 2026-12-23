@@ -98,9 +98,9 @@
         <h3 class="text-5xl md:text-4xl font-medium text-black mb-8">Tags</h3>
         <div class="flex flex-wrap gap-4">
             @foreach($event->genres as $item)
-                <div class="border-2 {{ $item['admin'] == 1 ? 'border-[#222222]' : 'border-neutral-200' }} px-6 py-4 rounded-2xl hover:bg-neutral-50 transition-all duration-200 
-                    {{ $item['admin'] == 1 ? 'cursor-pointer' : '' }}">
-                    @if($item['admin'] == 1)
+                <div class="border-2 {{ $item->isLinked() ? 'border-[#222222]' : 'border-neutral-200' }} px-6 py-4 rounded-2xl hover:bg-neutral-50 transition-all duration-200 
+                    {{ $item->isLinked() ? 'cursor-pointer' : '' }}">
+                    @if($item->isLinked())
                         <a href="/index/search?tag={{ $item['id'] }}&searchType=allEvents" class="text-[#222222]">
                             <span class="font-medium">{{ $item['name'] }}</span>
                         </a>

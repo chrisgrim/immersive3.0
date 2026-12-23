@@ -12,6 +12,20 @@ class Genre extends Model
     use HasFactory;
 
     /**
+     * What `admin` holds, the Type column of the admin Tags screen. It decides
+     * two things about a tag: whether its name is a link on an event's page,
+     * and whether it is offered in the search filters. Where a query asks
+     * `admin = true` it means TYPE_ADMIN alone.
+     */
+    public const TYPE_GUEST = 0; // plain text, not in the filters
+
+    public const TYPE_ADMIN = 1; // a link, and in the filters
+
+    public const TYPE_LINK_ONLY = 2; // a link, but not in the filters
+
+    public const TYPES = [self::TYPE_GUEST, self::TYPE_ADMIN, self::TYPE_LINK_ONLY];
+
+    /**
     * What protected variables are allowed to be passed to the database
     *
     * @var array
@@ -30,6 +44,12 @@ class Genre extends Model
         static::addGlobalScope(new AdminScope);
     }
     
+    /** Whether the tag's name links to its events on an event's page. */
+    public function isLinked(): bool
+    {
+        return (int) $this->admin !== self::TYPE_GUEST;
+    }
+
     /**
      * Each genre can belong to many Events
      *

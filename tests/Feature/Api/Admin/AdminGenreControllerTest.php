@@ -161,6 +161,44 @@ test('update with only admin changes the admin flag', function () {
     expect((bool) $genre->fresh()->admin)->toBeTrue();
 });
 
+test('a tag can be link only: a link on the event page, in none of the filter lists, at once', function () {
+    $event = publishedListing('An Escape Room');
+    $tag = Genre::factory()->admin()->create(['name' => 'Terpeca winner']);
+    $kept = Genre::factory()->admin()->create(['name' => 'Horror']);
+    $guest = Genre::factory()->create(['name' => 'Dark humour']);
+    $event->genres()->sync([$tag->id, $kept->id, $guest->id]);
+
+    // The filters' cached list is warm, and holds it while it is Admin.
+    expect(collect($this->getJson('/api/genres/active/cached')->assertOk()->json())->pluck('id')->all())->toEqualCanonicalizing([$tag->id, $kept->id]);
+
+    $this->actingAs($this->moderator)
+        ->patchJson("/api/admin/settings/genres/{$tag->id}", ['admin' => Genre::TYPE_LINK_ONLY])
+        ->assertOk()
+        ->assertJsonPath('admin', Genre::TYPE_LINK_ONLY);
+
+    expect(collect($this->getJson('/api/genres/active/cached')->json())->pluck('id')->all())->toBe([$kept->id])
+        ->and(Genre::where('admin', true)->pluck('id')->all())->toBe([$kept->id])
+        // Admin tags still come first in an event's list, then link only, then guest.
+        ->and($event->fresh()->genres->pluck('id')->all())->toBe([$kept->id, $tag->id, $guest->id])
+        ->and($this->getJson('/api/admin/settings/genres?type=2')->json('data.0.id'))->toBe($tag->id);
+
+    $html = $this->get($event->publicPath())->assertOk()->getContent();
+    expect($html)->toContain("/index/search?tag={$tag->id}&searchType=allEvents")
+        ->toContain("/index/search?tag={$kept->id}&searchType=allEvents")
+        ->toContain('Dark humour')
+        ->not->toContain("/index/search?tag={$guest->id}&");
+});
+
+test('a tag type outside the three is refused', function () {
+    $genre = Genre::factory()->create();
+
+    $this->actingAs($this->moderator)
+        ->patchJson("/api/admin/settings/genres/{$genre->id}", ['admin' => 3])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['admin']);
+    $this->postJson('/api/admin/settings/genres', ['name' => 'New One', 'admin' => 2])->assertCreated()->assertJsonPath('admin', 2);
+});
+
 test('update with only name re-slugs the genre', function () {
     $genre = Genre::factory()->create(['name' => 'Before', 'slug' => 'before-x']);
 

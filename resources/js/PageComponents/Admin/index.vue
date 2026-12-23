@@ -1,7 +1,10 @@
 <template>
-    <div class="relative text-1xl font-medium w-full h-full flex flex-col">
+    <!-- With the menu beside the screen (lg), the two scroll on their own under
+         the 8rem nav: the menu is taller than most windows, and scrolling the
+         page to reach its end used to carry the open screen off with it. -->
+    <div class="relative text-1xl font-medium w-full h-full lg:h-[calc(100vh-8rem)] flex flex-col">
         <!-- Main Content Area -->
-        <div class="flex-1 flex overflow-hidden">
+        <div class="flex-1 min-h-0 flex overflow-hidden">
             <div class="w-full flex flex-1 flex-col md:flex-row">
                 <!-- Navigation Sidebar -->
                 <div 
@@ -193,7 +196,7 @@
                     </div>
 
                     <!-- Component Content Area -->
-                    <div class="flex-1 min-w-0 overflow-y-auto bg-white">
+                    <div :key="`${currentView}:${remount}`" data-admin-scroll class="flex-1 min-w-0 overflow-y-auto bg-white">
                         <div class="p-8">
                             <component 
                                 :is="currentComponent"

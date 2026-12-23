@@ -17,6 +17,6 @@ class AdminScope implements Scope
      */
     public function apply(Builder $builder, Model $model)
     {
-        $builder->orderBy('admin', 'desc')->orderBy('rank', 'desc')->orderBy('name', 'asc');
+        $builder->orderByRaw('admin = 1 desc')->orderBy('admin', 'desc')->orderBy('rank', 'desc')->orderBy('name', 'asc');
     }
 }
