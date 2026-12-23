@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Genre;
 use App\Services\ImageHandler;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class AdminGenreController extends Controller
 {
@@ -48,7 +50,7 @@ class AdminGenreController extends Controller
         $request->validate([
             'name' => 'required|string|max:255|unique:genres,name',
             'rank' => 'integer|min:0',
-            'admin' => 'boolean',
+            'admin' => Rule::in(Genre::TYPES),
             'image' => 'nullable|file|mimes:jpeg,png,jpg,webp,avif|max:8192',
         ]);
 
@@ -94,10 +96,12 @@ class AdminGenreController extends Controller
         // If only updating admin status
         if ($request->has('admin') && count($request->all()) === 1) {
             $request->validate([
-                'admin' => 'required|boolean',
+                'admin' => ['required', Rule::in(Genre::TYPES)],
             ]);
 
-            $genre->update(['admin' => $request->admin]);
+            $genre->update(['admin' => (int) $request->admin]);
+            // The filters keep their list for an hour; a changed type shows at once.
+            Cache::forget('active-genres');
 
             return response()->json($genre->fresh()->load('images'));
         }
@@ -139,10 +143,11 @@ class AdminGenreController extends Controller
         $request->validate([
             'name' => 'required|string|max:255|unique:genres,name,'.$genre->id,
             'rank' => 'required|integer|min:0',
-            'admin' => 'required|boolean',
+            'admin' => ['required', Rule::in(Genre::TYPES)],
         ]);
 
         $genre->updateGenre($request);
+        Cache::forget('active-genres');
 
         return response()->json($genre->fresh()->load('images'));
     }
