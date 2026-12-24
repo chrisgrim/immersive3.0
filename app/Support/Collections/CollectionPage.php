@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\EventCollection;
 use App\Support\Projects\InstanceAddress;
 use App\Support\Projects\RunRow;
+use App\Support\Slug;
 use Illuminate\Support\Collection;
 
 /**
@@ -14,6 +15,10 @@ use Illuminate\Support\Collection;
  * nothing else appears. The current edition leads; the rest are past, newest
  * first. Each listing is a run row (RunRow) plus its tagline, never its
  * description.
+ *
+ * A collection has no current or past: `lists` holds every list with
+ * something published in it, all shown open, in the order an admin put them,
+ * each with an `anchor` of its own (/series/terpeca-2026#winners).
  */
 class CollectionPage
 {
@@ -37,6 +42,10 @@ class CollectionPage
             'shows' => $edition->events->map(fn (Event $event) => self::row($event))->values(),
         ]);
 
+        if ($collection->isCollection()) {
+            return self::forLists($sections) + ['image' => $collection->largeImagePath ?? self::firstImage($sections)];
+        }
+
         $current = $sections->firstWhere('id', $collection->current_edition_id) ?? $sections->first();
         // Past editions with nothing published are not announced.
         $past = $sections
@@ -48,7 +57,37 @@ class CollectionPage
             'show_count' => $sections->sum(fn (array $section) => $section['shows']->count()),
             'current' => $current,
             'past' => $past,
+            'lists' => null,
             'image' => $collection->largeImagePath ?? self::firstImage(collect([$current])->filter()->concat($past)),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $sections
+     * @return array<string, mixed>
+     */
+    private static function forLists(Collection $sections): array
+    {
+        $taken = [];
+
+        $lists = $sections
+            ->filter(fn (array $section) => $section['shows']->isNotEmpty())
+            ->map(function (array $section) use (&$taken) {
+                // Two lists of one name still get a link each.
+                $anchor = Slug::base($section['name'], 'list');
+                $section['anchor'] = isset($taken[$anchor]) ? $anchor.'-'.$section['id'] : $anchor;
+                $taken[$anchor] = true;
+
+                return $section;
+            })
+            ->values();
+
+        return [
+            // One listing in two lists is still one.
+            'show_count' => $lists->flatMap(fn (array $section) => $section['shows'])->unique('id')->count(),
+            'current' => null,
+            'past' => collect(),
+            'lists' => $lists,
         ];
     }
 

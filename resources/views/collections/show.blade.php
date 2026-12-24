@@ -3,7 +3,12 @@
 @php
     // The show run page's layout, for a festival: the top box on the left
     // (picture, name, core info, this edition's dates), this edition's shows
-    // on the right, past editions folded up below them.
+    // on the right, past editions folded up below them. A collection
+    // ($lists) has no organizer or dates: every list shows open, in order.
+    $lists = $page['lists'];
+    $noun = $collection->noun();
+    $listItems = $lists?->flatMap(fn ($list) => $list['shows'])->unique('id')->values()
+        ->map(fn ($run, $index) => ['@type' => 'ListItem', 'position' => $index + 1, 'url' => url($run['url'])]);
     $url = url($collection->publicPath());
     $image = $page['image'] ? config('app.image_url').$page['image'] : null;
     $intro = $collection->intro ? \App\Support\VueSafe::html(Purifier::clean($collection->intro, 'blurb')) : null;
@@ -55,6 +60,22 @@
     <meta name="twitter:title" content="{{ $collection->name }}" />
     @if(! $preview)
     <script type="application/ld+json">
+    @if($lists)
+    {
+        "@@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": @json($collection->name),
+        @if($description)
+        "description": @json($description),
+        @endif
+        @if($image)
+        "image": @json($image),
+        @endif
+        "numberOfItems": @json($page['show_count']),
+        "itemListElement": @json($listItems),
+        "url": @json($url)
+    }
+    @else
     {
         "@@context": "https://schema.org",
         "@type": "Festival",
@@ -76,6 +97,7 @@
         @endif
         "url": @json($url)
     }
+    @endif
     </script>
     @endif
 @endsection
@@ -113,7 +135,7 @@
                             <img src="{{ $image }}" alt="{{ $collection->name }}" class="w-full h-full object-cover" fetchpriority="high">
                         @endif
                         @can('edit', $collection)
-                            <a href="{{ route('hosting.collections.edit', $collection) }}" aria-label="Edit this festival" class="absolute top-[1.2rem] right-[1.2rem] w-[3.6rem] h-[3.6rem] rounded-full bg-white/90 backdrop-blur shadow-[0_2px_8px_rgba(0,0,0,0.18)] flex items-center justify-center hover:bg-white hover:scale-105 transition">
+                            <a href="{{ $collection->editPath() }}" aria-label="Edit this {{ $noun }}" class="absolute top-[1.2rem] right-[1.2rem] w-[3.6rem] h-[3.6rem] rounded-full bg-white/90 backdrop-blur shadow-[0_2px_8px_rgba(0,0,0,0.18)] flex items-center justify-center hover:bg-white hover:scale-105 transition">
                                 <svg width="18" height="18" class="w-[1.8rem] h-[1.8rem]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                             </a>
                         @endcan
@@ -169,13 +191,22 @@
                                 · {{ $page['past']->count() + 1 }} editions
                             @endif
                         </p>
+
+                        @if($lists && $lists->count() > 1)
+                            {{-- Straight to one list; the same address is its own link to share. --}}
+                            <nav class="mt-6 flex flex-wrap justify-center gap-3" aria-label="Lists" data-list-links>
+                                @foreach($lists as $list)
+                                    <a href="#{{ $list['anchor'] }}" class="px-[1.6rem] py-[0.8rem] rounded-full border border-[#dddddd] text-[1.4rem] leading-[1.8rem] font-medium text-[#222222] hover:border-[#222222] break-words">{{ $list['name'] }} <span class="text-[#6a6a6a] font-normal">{{ $list['shows']->count() }}</span></a>
+                                @endforeach
+                            </nav>
+                        @endif
                     </div>
 
                     @can('edit', $collection)
                         <div class="mt-8 text-center">
-                            <a href="{{ route('hosting.collections.edit', $collection) }}" class="inline-flex items-center gap-3 px-[2rem] py-[1.2rem] rounded-full bg-[#f2f2f2] text-[#222222] text-[1.4rem] font-medium hover:bg-[#ebebeb] transition-colors">
+                            <a href="{{ $collection->editPath() }}" class="inline-flex items-center gap-3 px-[2rem] py-[1.2rem] rounded-full bg-[#f2f2f2] text-[#222222] text-[1.4rem] font-medium hover:bg-[#ebebeb] transition-colors">
                                 <svg class="w-[1.8rem] h-[1.8rem]" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                                Edit this festival
+                                Edit this {{ $noun }}
                             </a>
                         </div>
                     @endcan
@@ -184,7 +215,18 @@
 
             {{-- Right: this edition's shows, then past editions folded up. --}}
             <div id="shows" class="flex-1 min-w-0 mt-[3.2rem] lg:mt-0 lg:pt-16 lg:pb-16">
-                @if(! $current || $current['shows']->isEmpty())
+                @if($lists && $lists->isNotEmpty())
+                    @foreach($lists as $list)
+                        <section id="{{ $list['anchor'] }}" class="scroll-mt-[calc(var(--nav-bar-height,8rem)+2.4rem)] {{ $loop->first ? '' : 'mt-20' }}" data-list>
+                            <h2 class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] mb-6 break-words">{{ $list['name'] }}</h2>
+                            <div class="flex flex-col gap-4">
+                                @foreach($list['shows'] as $run)
+                                    @include('collections.partials.show-tile')
+                                @endforeach
+                            </div>
+                        </section>
+                    @endforeach
+                @elseif(! $current || $current['shows']->isEmpty())
                     <div class="mb-16 rounded-[2.4rem] bg-[#f7f7f7] px-10 py-8">
                         <p class="text-[2.2rem] leading-[2.6rem] font-semibold text-[#222222] transform-none">No shows listed yet</p>
                         <p class="mt-2 text-[1.6rem] leading-[2rem] text-[#6a6a6a] transform-none">{{ $page['past']->isNotEmpty() ? 'This edition has no shows yet. Earlier editions are below.' : 'Shows appear here as they are added.' }}</p>

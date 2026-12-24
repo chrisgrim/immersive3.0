@@ -5,10 +5,10 @@
          Send again. -->
     <div>
         <div class="relative hidden md:grid gap-8 py-4 md:pr-4 h-36 items-center md:grid-cols-[9.6rem_minmax(0,1.4fr)_minmax(16rem,1fr)_16rem_10.4rem]">
-            <h5 class="font-medium">Festivals</h5>
+            <h5 class="font-medium">{{ heading }}</h5>
             <div></div>
             <h5 class="font-medium">Status</h5>
-            <h5 class="font-medium text-center">Kept by</h5>
+            <h5 class="font-medium text-center">{{ heading === 'Festivals' ? 'Kept by' : '' }}</h5>
         </div>
 
         <div
@@ -41,7 +41,7 @@
             </div>
             <div class="hidden md:flex justify-center items-center">
                 <div v-if="festival.editor" class="bg-gray-100 px-4 py-2 rounded-full font-medium truncate max-w-full">{{ festival.editor }}</div>
-                <div v-else class="text-gray-400">Staff</div>
+                <div v-else-if="heading === 'Festivals'" class="text-gray-400">Staff</div>
             </div>
 
             <!-- Hovering: Edit, See it on the site once public, Send again when sent back. A phone: an arrow. -->
@@ -70,6 +70,8 @@ import axios from 'axios';
 const props = defineProps({
     // [{ id, name, slug, image, editor, status, public, reason, open_url, show_url, submit_url }]
     festivals: { type: Array, default: () => [] },
+    // "Festivals", or "Collections" on the admins' page of those: the rows are the same.
+    heading: { type: String, default: 'Festivals' },
 });
 
 const imageUrl = import.meta.env.VITE_IMAGE_URL;
@@ -78,7 +80,7 @@ const roundButton = 'flex w-[4.4rem] h-[4.4rem] rounded-full items-center justif
 // r waits, n was sent back, p is approved: live once a published show is in it.
 const dot = (festival) => (festival.status === 'r' ? 'bg-yellow-300' : festival.status === 'n' ? 'bg-orange-400' : festival.public ? 'bg-green-500' : 'bg-gray-300');
 const shortStatus = (festival) => (festival.status === 'r' ? 'Waiting for a moderator' : festival.status === 'n' ? 'Sent back' : festival.public ? 'Live' : 'No published show yet');
-const longStatus = (festival) => (festival.status === 'r' ? 'Waiting for a moderator to approve' : festival.status === 'n' ? 'Sent back: change it, then send again' : festival.public ? 'Live' : 'Approved: add a published show to open it');
+const longStatus = (festival) => (festival.status === 'r' ? 'Waiting for a moderator to approve' : festival.status === 'n' ? 'Sent back: change it, then send again' : festival.public ? 'Live' : `${props.heading === 'Festivals' ? 'Approved: add' : 'Add'} a published show to open it`);
 
 const open = (festival) => { window.location.href = festival.open_url; };
 

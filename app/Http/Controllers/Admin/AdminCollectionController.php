@@ -38,6 +38,9 @@ class AdminCollectionController extends Controller
     /** One festival for the review screen: the page as its keeper has it so far, and who sent it. */
     public function show(EventCollection $collection)
     {
+        // Collections are admins' alone and never wait here (EventCollectionPolicy::approve).
+        $this->authorize('approve', $collection);
+
         $collection->load(['editor.owner', 'editions.events' => fn ($query) => $query->select('events.id', 'events.name', 'events.status')]);
         $creator = $collection->created_by ? User::find($collection->created_by) : null;
 
@@ -141,7 +144,7 @@ class AdminCollectionController extends Controller
             'thumbImagePath' => $collection->thumbImagePath,
             'largeImagePath' => $collection->largeImagePath,
             'public_url' => $collection->publicPath(),
-            'edit_url' => '/hosting/'.EventCollection::PATH_PREFIX.'/'.$collection->slug.'/edit',
+            'edit_url' => $collection->editPath(),
             'editions_count' => $collection->editions_count ?? $collection->editions()->count(),
             'editor' => $collection->editor?->only(['id', 'name', 'slug']),
         ];

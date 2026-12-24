@@ -195,6 +195,7 @@ class User extends Authenticatable implements PasskeyUser
             ->where(fn ($query) => $query
                 ->where('organizers.can_create_festivals', true)
                 ->orWhereExists(fn ($kept) => $kept->selectRaw('1')->from('collections')
+                    ->where('collections.kind', EventCollection::KIND_FESTIVAL)
                     ->whereColumn('collections.editor_organizer_id', 'organizers.id')
                     ->whereNull('collections.deleted_at')))
             ->exists();

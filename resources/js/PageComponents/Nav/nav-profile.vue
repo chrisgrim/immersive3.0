@@ -230,6 +230,7 @@ import {
     RiAddLine,
     RiMapPinLine,
     RiFlagLine,
+    RiStackLine,
     RiCalendarEventLine,
 } from '@remixicon/vue';
 
@@ -329,6 +330,8 @@ const menuTop = computed(() => [
     ...(props.user?.isAdmin || props.user?.festivals
         ? [{ label: 'Festivals', href: '/hosting/festivals', icon: RiFlagLine }]
         : []),
+    // Collections (/series/...): admins only, nobody else ever sees the link.
+    ...(props.user?.isAdmin ? [{ label: 'Collections', href: '/hosting/collections', icon: RiStackLine }] : []),
     ...(props.user?.organizer ? [{ label: 'Your events', href: '/hosting/events', icon: RiCalendarEventLine }] : []),
 ]);
 

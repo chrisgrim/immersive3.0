@@ -25,4 +25,10 @@ class EventCollectionFactory extends Factory
             'editor_organizer_id' => Organizer::factory(),
         ];
     }
+
+    /** Everything Immersive's own (/series/...): no organizer. */
+    public function collection(): static
+    {
+        return $this->state(['kind' => EventCollection::KIND_COLLECTION, 'editor_organizer_id' => null]);
+    }
 }

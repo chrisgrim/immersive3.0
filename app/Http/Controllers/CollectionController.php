@@ -8,20 +8,21 @@ use App\Models\SlugRedirect;
 use App\Support\Collections\CollectionPage;
 
 /**
- * A festival's public page (/festival/{slug}): public once it is approved and
+ * A festival's public page (/festival/{slug}), or a collection's
+ * (/series/{slug}; the route says which kind): public once it is approved and
  * an edition holds a published listing; before that, a preview for whoever
  * may edit it, and a 404 for everyone else, so an unannounced page confirms
  * nothing.
  */
 class CollectionController extends Controller
 {
-    public function show(string $slug)
+    public function show(string $slug, string $kind = EventCollection::KIND_FESTIVAL)
     {
-        $collection = EventCollection::where('slug', $slug)->first();
+        $collection = EventCollection::where('kind', $kind)->where('slug', $slug)->first();
 
         if (! $collection) {
             // A renamed address leads where its page is now.
-            $destination = SlugRedirect::where('path', EventCollection::PATH_PREFIX.'/'.$slug)->first()?->destination();
+            $destination = SlugRedirect::where('path', EventCollection::PATHS[$kind].'/'.$slug)->first()?->destination();
 
             abort_unless($destination !== null, 404);
 

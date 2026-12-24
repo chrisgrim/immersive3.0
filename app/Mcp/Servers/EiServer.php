@@ -10,6 +10,7 @@ use App\Mcp\Tools\AnalyticsTop;
 use App\Mcp\Tools\AnalyticsTrend;
 use App\Mcp\Tools\AttachEventImage;
 use App\Mcp\Tools\CopyCredits;
+use App\Mcp\Tools\CreateCollection;
 use App\Mcp\Tools\CreateEventDraft;
 use App\Mcp\Tools\CreateOrganizer;
 use App\Mcp\Tools\DissolveProject;
@@ -19,6 +20,7 @@ use App\Mcp\Tools\GetEvent;
 use App\Mcp\Tools\GetSiteAnalytics;
 use App\Mcp\Tools\LinkEventToProject;
 use App\Mcp\Tools\ListAllEvents;
+use App\Mcp\Tools\ListCollections;
 use App\Mcp\Tools\ListEventAttributes;
 use App\Mcp\Tools\ListMyEvents;
 use App\Mcp\Tools\ListProjects;
@@ -30,10 +32,12 @@ use App\Mcp\Tools\RemoveEventImage;
 use App\Mcp\Tools\SearchArtists;
 use App\Mcp\Tools\SearchConsole;
 use App\Mcp\Tools\SearchVenues;
+use App\Mcp\Tools\SetCollectionShows;
 use App\Mcp\Tools\SetCredits;
 use App\Mcp\Tools\SetEventVenue;
 use App\Mcp\Tools\SubmitEventForReview;
 use App\Mcp\Tools\UnlinkEvent;
+use App\Mcp\Tools\UpdateCollection;
 use App\Mcp\Tools\UpdateEvent;
 use App\Mcp\Tools\UpdateOrganizer;
 use App\Mcp\Tools\UpdateProject;
@@ -150,9 +154,19 @@ class EiServer extends Server
     Festival pages are by invitation, and the invitation is
     given here only: an admin calls `allow-festivals` with the organizer's slug
     or id and `allowed: true`. That organizer's team then finds Festivals in
-    their menu on the website and adds the page there; it waits for a
+    their menu on the website, or adds the page here; it waits for a
     moderator before it opens to visitors. `allowed: false` takes the
     invitation back (pages already made stay).
+
+    Two kinds of page gather live listings from any organizer. A festival
+    (/festival/...) belongs to an organizer and has editions by year. A
+    collection (/series/...) is Everything Immersive's own, such as TERPECA
+    2026 with Winners and Finalists: admins only. `list-collections` finds
+    them, `create-collection` makes one, `set-collection-shows` fills one list
+    at a time in the order given, `update-collection` changes the words and
+    photo. Always tell the user every show that came back under `not_placed`,
+    and never pick between `choices` for them. Deleting a page is done on the
+    website.
 
     Safety rules:
     - Events only go live after a human admin approves them; you cannot publish.
@@ -199,5 +213,9 @@ class EiServer extends Server
         MergeVenues::class,
         MergeArtists::class,
         AllowFestivals::class,
+        ListCollections::class,
+        CreateCollection::class,
+        UpdateCollection::class,
+        SetCollectionShows::class,
     ];
 }

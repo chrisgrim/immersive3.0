@@ -178,6 +178,12 @@ describe('nav-profile.vue', () => {
             expect(await hrefs({ ...baseUser, organizer: { name: 'Acme Immersive Co' }, festivals: false })).not.toContain('/hosting/festivals');
             expect(await hrefs({ ...baseUser, organizer: null })).not.toContain('/hosting/festivals');
         });
+
+        it('shows Collections under Festivals to admins, and to nobody else', async () => {
+            const links = await hrefs({ ...baseUser, organizer: null, isAdmin: true, isCurator: true });
+            expect(links.indexOf('/hosting/collections')).toBe(links.indexOf('/hosting/festivals') + 1);
+            expect(await hrefs({ ...baseUser, organizer: { name: 'Acme' }, festivals: true, isCurator: true, isModerator: true })).not.toContain('/hosting/collections');
+        });
     });
 
     describe('avatar variants', () => {

@@ -55,8 +55,8 @@ class SitemapController extends Controller
             ->get(['id', 'slug', 'updated_at']);
 
         // Exactly the pages CollectionController::show opens to visitors: an
-        // approved festival with a published listing in one of its editions.
-        $collections = EventCollection::public()->get(['id', 'slug', 'updated_at']);
+        // approved festival, or a collection, with a published listing in it.
+        $collections = EventCollection::public()->get(['id', 'kind', 'slug', 'updated_at']);
 
         // Exactly the pages VenueController::show opens.
         $venues = Venue::where('status', Venue::APPROVED)

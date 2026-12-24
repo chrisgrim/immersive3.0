@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 class RecordPageView
 {
     public const PAGES = [
-        'home', 'search', 'whatsnew', 'events.show', 'events.instance', 'organizers.show', 'venues.show', 'festival.show',
+        'home', 'search', 'whatsnew', 'events.show', 'events.instance', 'organizers.show', 'venues.show', 'festival.show', 'series.show',
         'communities.show', 'communities.posts.show', 'help', 'privacy', 'terms',
     ];
 

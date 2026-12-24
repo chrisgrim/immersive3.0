@@ -322,11 +322,11 @@ test('an owner with no organizer_user row can open and resubmit the festival the
     DB::table('organizer_user')->where('organizer_id', $team->id)->delete();
     EventCollection::factory()->create(['slug' => 'old-owner', 'editor_organizer_id' => $team->id, 'status' => 'n']);
 
-    $this->actingAs($owner->fresh())->get('/hosting/'.EventCollection::PATH_PREFIX.'/old-owner/edit')->assertOk();
-    $this->postJson('/hosting/'.EventCollection::PATH_PREFIX.'/old-owner/submit')->assertOk()->assertJsonPath('status', 'r');
+    $this->actingAs($owner->fresh())->get('/hosting/'.EventCollection::PATHS['festival'].'/old-owner/edit')->assertOk();
+    $this->postJson('/hosting/'.EventCollection::PATHS['festival'].'/old-owner/submit')->assertOk()->assertJsonPath('status', 'r');
 
     // Nobody else's editor opened up with it.
-    $this->actingAs(User::factory()->create(['type' => 'u']))->get('/hosting/'.EventCollection::PATH_PREFIX.'/old-owner/edit')->assertForbidden();
+    $this->actingAs(User::factory()->create(['type' => 'u']))->get('/hosting/'.EventCollection::PATHS['festival'].'/old-owner/edit')->assertForbidden();
 });
 
 test('a resubmission never undoes an approval that landed first', function () {

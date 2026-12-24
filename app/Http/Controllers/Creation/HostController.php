@@ -111,10 +111,10 @@ class HostController extends Controller
         // The festival pages this company keeps, for the dashboard's link.
         $organizer?->setAttribute('kept_collections', EventCollection::where('editor_organizer_id', $organizer->id)
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'largeImagePath'])
+            ->get(['id', 'kind', 'name', 'slug', 'largeImagePath'])
             ->map(fn (EventCollection $collection) => [
                 ...$collection->only(['id', 'name', 'slug', 'largeImagePath']),
-                'edit_url' => '/hosting/'.EventCollection::PATH_PREFIX.'/'.$collection->slug.'/edit',
+                'edit_url' => $collection->editPath(),
             ])
             ->values());
 

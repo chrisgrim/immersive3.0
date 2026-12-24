@@ -1,9 +1,11 @@
 <template>
     <!-- The show run editor's layout (project-edit.vue): section cards on the
-         left, the chosen section on the right, Update pinned to the bottom. -->
+         left, the chosen section on the right, Update pinned to the bottom.
+         A festival's editor, and a collection's (isCollection, admins only):
+         its parts are lists in an order, with no dates and none leading. -->
     <div class="relative text-1xl font-medium w-full min-h-[calc(100vh-8rem)] md:h-[calc(100vh-8rem)] flex flex-col">
         <div class="flex-1 md:flex md:h-full">
-            <div class="mx-auto flex flex-1 flex-col md:flex-row">
+            <div class="mx-auto flex flex-1 md:min-w-0 flex-col md:flex-row">
                 <!-- Section cards -->
                 <div
                     class="flex-shrink-0 overflow-y-auto border-r border-gray-200 w-full lg-air:w-[40rem] xl-air:w-[56rem] lg-air:block"
@@ -21,7 +23,7 @@
                                         <path d="M12 19l-7-7 7-7"/>
                                     </svg>
                                 </button>
-                                <a :href="page.public_url" class="ml-4 text-3xl md:text-5xl font-semibold truncate hover:underline">Festival</a>
+                                <a :href="page.public_url" class="ml-4 text-3xl md:text-5xl font-semibold truncate hover:underline">{{ isCollection ? 'Collection' : 'Festival' }}</a>
                             </div>
 
                             <div class="w-full flex flex-col md:items-center overflow-y-auto max-h-[calc(100vh-11rem)] md:max-h-[calc(100vh-20rem)]">
@@ -48,16 +50,16 @@
                                     </button>
 
                                     <button @click="handleNavigation('Editions')" :class="cardClass('Editions')">
-                                        <h3 class="text-xl font-semibold mb-4 text-black">Editions and shows</h3>
+                                        <h3 class="text-xl font-semibold mb-4 text-black">{{ isCollection ? 'Lists and shows' : 'Editions and shows' }}</h3>
                                         <p class="text-4xl text-neutral-600">{{ page.editions.length }}</p>
-                                        <p class="text-neutral-500 text-2xl">{{ page.editions.length === 1 ? 'edition' : 'editions' }}<span v-if="currentEdition"> · {{ currentEdition.name }} is current, {{ currentEdition.events.length }} {{ currentEdition.events.length === 1 ? 'show' : 'shows' }}</span></p>
+                                        <p class="text-neutral-500 text-2xl">{{ part }}{{ page.editions.length === 1 ? '' : 's' }}<span v-if="currentEdition"> · {{ currentEdition.name }} is current, {{ currentEdition.events.length }} {{ currentEdition.events.length === 1 ? 'show' : 'shows' }}</span></p>
                                     </button>
 
                                     <!-- Admins only: the address, who keeps the page, and taking it down. -->
                                     <button v-if="page.manage" @click="handleNavigation('Settings')" :class="cardClass('Settings')" data-settings-card>
                                         <h3 class="text-xl font-semibold mb-4 text-black">Settings <span class="ml-2 text-lg font-medium px-3 py-1 rounded-full bg-neutral-200 text-neutral-700 align-middle">Admin</span></h3>
                                         <p class="text-2xl text-neutral-600 break-all">{{ page.public_url }}</p>
-                                        <p class="text-neutral-500 text-2xl">Kept by {{ page.editor?.name ?? 'nobody yet (staff)' }}</p>
+                                        <p class="text-neutral-500 text-2xl">{{ isCollection ? 'Admins only' : `Kept by ${page.editor?.name ?? 'nobody yet (staff)'}` }}</p>
                                     </button>
                                 </div>
                             </div>
@@ -67,7 +69,7 @@
 
                 <!-- The chosen section -->
                 <div
-                    class="md:flex-1 flex-col md:h-full w-full md:w-auto transition-all duration-300"
+                    class="md:flex-1 md:min-w-0 flex-col md:h-full w-full md:w-auto transition-all duration-300"
                     :class="currentSection ? 'flex' : 'hidden md:flex'">
                     <div v-if="isMobile && currentSection" class="relative bg-white px-8 pt-12 pb-4">
                         <button
@@ -87,55 +89,57 @@
                             <div class="p-8">
                                 <!-- Kept mounted so unsaved photo changes survive switching sections. -->
                                 <main v-show="currentStep === 'Photos'" class="w-full min-h-fit">
-                                    <PhotoGalleryEdit ref="gallery" :photos="page.photos" :max="page.max_photos" shape="portrait" noun="festival" />
+                                    <PhotoGalleryEdit ref="gallery" :photos="page.photos" :max="page.max_photos" shape="portrait" :noun="noun" />
                                 </main>
 
                                 <main v-if="currentStep === 'Name'" class="w-full min-h-fit">
-                                    <h2>What's the festival called?</h2>
+                                    <h2>What's the {{ noun }} called?</h2>
                                     <textarea
                                         v-model="form.name"
                                         rows="2"
                                         maxlength="255"
-                                        placeholder="Enter the festival's name"
+                                        :placeholder="`Enter the ${noun}'s name`"
                                         class="text-4xl p-4 border rounded-2xl mt-6 block w-full border-[#222222] focus:border-black focus:shadow-focus-black"
                                     />
-                                    <p class="text-black font-medium mt-10 mb-2">About the festival</p>
-                                    <p class="text-gray-500 mb-4">The core info at the top of the page: what it is, where and when it happens, how tickets work, who runs it.</p>
+                                    <p class="text-black font-medium mt-10 mb-2">About the {{ noun }}</p>
+                                    <p class="text-gray-500 mb-4">{{ isCollection ? 'The words at the top of the page: what this collection is and how its shows were picked.' : 'The core info at the top of the page: what it is, where and when it happens, how tickets work, who runs it.' }}</p>
                                     <RichText v-model="form.intro" />
                                 </main>
 
                                 <main v-else-if="currentStep === 'Editions'" class="w-full min-h-fit">
-                                    <h2>Editions</h2>
-                                    <p class="text-gray-500 mt-4">Name each edition by its year ("2027", or "2027 Winter" when a year has two). A new edition leads the page; every older one folds into Past editions.</p>
+                                    <h2>{{ isCollection ? 'Lists' : 'Editions' }}</h2>
+                                    <p v-if="isCollection" class="text-gray-500 mt-4">Split the collection into lists ("Winners", "Finalists"), or keep just one. They all show on the page, in this order, and each has its own link.</p>
+                                    <p v-else class="text-gray-500 mt-4">Name each edition by its year ("2027", or "2027 Winter" when a year has two). A new edition leads the page; every older one folds into Past editions.</p>
 
                                     <!-- New edition -->
                                     <form class="mt-8 p-6 border border-neutral-200 rounded-2xl flex flex-wrap items-end gap-4" @submit.prevent="addEdition">
                                         <label class="flex-1 min-w-[12rem]">
-                                            <span class="block text-neutral-500 mb-1">Edition</span>
-                                            <input v-model="newEdition.name" type="text" maxlength="60" placeholder="2027" class="w-full p-3 border rounded-xl border-[#222222]" required />
+                                            <span class="block text-neutral-500 mb-1">{{ isCollection ? 'List' : 'Edition' }}</span>
+                                            <input v-model="newEdition.name" type="text" maxlength="60" :placeholder="isCollection ? 'Winners' : '2027'" class="w-full p-3 border rounded-xl border-[#222222]" required />
                                         </label>
-                                        <label>
+                                        <label v-if="!isCollection">
                                             <span class="block text-neutral-500 mb-1">Starts</span>
                                             <input v-model="newEdition.starts_on" type="date" class="p-3 border rounded-xl border-[#222222]" />
                                         </label>
-                                        <label>
+                                        <label v-if="!isCollection">
                                             <span class="block text-neutral-500 mb-1">Ends</span>
                                             <input v-model="newEdition.ends_on" type="date" class="p-3 border rounded-xl border-[#222222]" />
                                         </label>
-                                        <button type="submit" class="px-6 py-3 rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50" :disabled="busy || !newEdition.name.trim()">Add edition</button>
+                                        <button type="submit" class="px-6 py-3 rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50" :disabled="busy || !newEdition.name.trim()">Add {{ part }}</button>
                                     </form>
 
                                     <!-- Each edition -->
                                     <div class="mt-8 space-y-6">
-                                        <div v-for="edition in page.editions" :key="edition.id" class="p-6 border rounded-2xl" :class="edition.current ? 'border-[#222222]' : 'border-neutral-200'" :data-edition="edition.id">
+                                        <div v-for="(edition, index) in page.editions" :key="edition.id" class="p-6 border rounded-2xl" :class="edition.current ? 'border-[#222222]' : 'border-neutral-200'" :data-edition="edition.id">
                                             <div class="flex flex-wrap items-start justify-between gap-4">
                                                 <div class="min-w-0">
-                                                    <p class="text-2xl text-black">{{ edition.name }} <span v-if="edition.current" class="ml-2 text-lg font-medium px-3 py-1 rounded-full bg-[#222222] text-white align-middle">Current</span><span v-else class="ml-2 text-lg text-neutral-500 align-middle">Past</span></p>
-                                                    <p class="text-neutral-500">{{ edition.dates || 'No dates set' }} · {{ edition.events.length }} {{ edition.events.length === 1 ? 'show' : 'shows' }}</p>
+                                                    <p class="text-2xl text-black">{{ edition.name }} <template v-if="!isCollection"><span v-if="edition.current" class="ml-2 text-lg font-medium px-3 py-1 rounded-full bg-[#222222] text-white align-middle">Current</span><span v-else class="ml-2 text-lg text-neutral-500 align-middle">Past</span></template></p>
+                                                    <p class="text-neutral-500"><template v-if="!isCollection">{{ edition.dates || 'No dates set' }} · </template>{{ edition.events.length }} {{ edition.events.length === 1 ? 'show' : 'shows' }}</p>
                                                 </div>
                                                 <div class="flex flex-wrap gap-3">
-                                                    <button v-if="!edition.current" type="button" class="px-4 py-2 rounded-lg border border-black hover:bg-gray-100 disabled:opacity-50" :disabled="busy" @click="makeCurrent(edition)">Make current</button>
-                                                    <button type="button" class="px-4 py-2 rounded-lg border border-neutral-300 hover:bg-gray-100" @click="editing === edition.id ? (editing = null) : openEdition(edition)">{{ editing === edition.id ? 'Close' : 'Name and dates' }}</button>
+                                                    <button v-if="isCollection && index > 0" type="button" class="px-4 py-2 rounded-lg border border-black hover:bg-gray-100 disabled:opacity-50" :disabled="busy" data-move-up @click="moveUp(index)">Move up</button>
+                                                    <button v-if="!isCollection && !edition.current" type="button" class="px-4 py-2 rounded-lg border border-black hover:bg-gray-100 disabled:opacity-50" :disabled="busy" @click="makeCurrent(edition)">Make current</button>
+                                                    <button type="button" class="px-4 py-2 rounded-lg border border-neutral-300 hover:bg-gray-100" @click="editing === edition.id ? (editing = null) : openEdition(edition)">{{ editing === edition.id ? 'Close' : (isCollection ? 'Rename' : 'Name and dates') }}</button>
                                                     <button type="button" class="px-4 py-2 rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50" :disabled="busy" @click="removeEdition(edition)">Delete</button>
                                                 </div>
                                             </div>
@@ -143,14 +147,14 @@
                                             <!-- Name and dates -->
                                             <form v-if="editing === edition.id" class="mt-6 p-4 bg-neutral-50 rounded-xl flex flex-wrap items-end gap-4" @submit.prevent="saveEdition(edition)">
                                                 <label class="flex-1 min-w-[12rem]">
-                                                    <span class="block text-neutral-500 mb-1">Edition</span>
+                                                    <span class="block text-neutral-500 mb-1">{{ isCollection ? 'List' : 'Edition' }}</span>
                                                     <input v-model="editionForm.name" type="text" maxlength="60" class="w-full p-3 border rounded-xl border-[#222222]" required />
                                                 </label>
-                                                <label>
+                                                <label v-if="!isCollection">
                                                     <span class="block text-neutral-500 mb-1">Starts</span>
                                                     <input v-model="editionForm.starts_on" type="date" class="p-3 border rounded-xl border-[#222222]" />
                                                 </label>
-                                                <label>
+                                                <label v-if="!isCollection">
                                                     <span class="block text-neutral-500 mb-1">Ends</span>
                                                     <input v-model="editionForm.ends_on" type="date" class="p-3 border rounded-xl border-[#222222]" />
                                                 </label>
@@ -189,7 +193,7 @@
                                                     </div>
                                                 </template>
                                             </draggable>
-                                            <p v-else class="mt-6 text-neutral-500">No shows in this edition yet.</p>
+                                            <p v-else class="mt-6 text-neutral-500">No shows in this {{ part }} yet.</p>
 
                                             <!-- Add a show: search every published listing on EI. One
                                                  search box's state, shared: focusing another edition's
@@ -235,7 +239,7 @@
                                     <!-- Admins only (EventCollectionPolicy::update/delete): what the old
                                          admin screen held. The keeper's team never sees this section. -->
                                     <h2>Settings</h2>
-                                    <p class="text-gray-500 mt-4">Admins only. The page's address and the organizer it belongs to.</p>
+                                    <p class="text-gray-500 mt-4">{{ isCollection ? "Admins only, like the rest of this collection. The page's address." : "Admins only. The page's address and the organizer it belongs to." }}</p>
 
                                     <p class="text-black font-medium mt-10 mb-2">Address</p>
                                     <div class="flex items-center rounded-2xl border border-[#222222] overflow-hidden focus-within:shadow-focus-black">
@@ -244,6 +248,7 @@
                                     </div>
                                     <p class="text-gray-500 mt-2">A changed address keeps the old one as a redirect.</p>
 
+                                    <template v-if="!isCollection">
                                     <p class="text-black font-medium mt-10 mb-2">Belongs to</p>
                                     <div v-if="settings.editor" class="flex items-center justify-between gap-4 p-4 rounded-2xl border border-[#222222]" data-settings-editor>
                                         <span class="text-2xl text-black truncate">{{ settings.editor.name }}</span>
@@ -254,10 +259,11 @@
                                     <div v-if="editorResults.length" class="mt-2 border border-neutral-200 rounded-2xl overflow-hidden divide-y divide-neutral-100" data-settings-editor-results>
                                         <button v-for="organizer in editorResults" :key="organizer.id" type="button" class="w-full text-left p-3 hover:bg-neutral-50" @click="settings.editor = organizer; editorResults = []; editorSearch = ''">{{ organizer.name }}</button>
                                     </div>
+                                    </template>
 
                                     <div class="mt-10 flex flex-wrap gap-4">
-                                        <button type="button" class="px-6 py-3 rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50" :disabled="busy || !settings.editor" data-settings-save @click="saveSettings">Save settings</button>
-                                        <button type="button" class="px-6 py-3 rounded-lg border border-red-600 text-red-600 hover:bg-red-50 disabled:opacity-50" :disabled="busy" data-settings-delete @click="removeFestival">Delete this festival</button>
+                                        <button type="button" class="px-6 py-3 rounded-lg bg-black text-white hover:bg-gray-800 disabled:opacity-50" :disabled="busy || (!isCollection && !settings.editor)" data-settings-save @click="saveSettings">Save settings</button>
+                                        <button type="button" class="px-6 py-3 rounded-lg border border-red-600 text-red-600 hover:bg-red-50 disabled:opacity-50" :disabled="busy" data-settings-delete @click="removeFestival">Delete this {{ noun }}</button>
                                     </div>
                                 </main>
                             </div>
@@ -311,6 +317,11 @@ const props = defineProps({
 const imageUrl = import.meta.env.VITE_IMAGE_URL;
 const page = ref(props.collection);
 const busy = ref(false);
+// What this page is, and what its parts are called.
+const isCollection = computed(() => page.value.kind === 'collection');
+const noun = computed(() => (isCollection.value ? 'collection' : 'festival'));
+const part = computed(() => (isCollection.value ? 'list' : 'edition'));
+const capital = (word) => word[0].toUpperCase() + word.slice(1);
 const toast = ref(null);
 const gallery = ref(null);
 const currentStep = ref('Name');
@@ -369,7 +380,7 @@ const run = async (call, done, resetsWords = false) => {
 };
 
 const base = () => page.value.edit_base;
-// "/festival/", from the page's own address: the server spells it once (EventCollection::PATH_PREFIX).
+// "/festival/", from the page's own address: the server spells it once (EventCollection::PATHS).
 const addressPrefix = computed(() => page.value.public_url.slice(0, page.value.public_url.lastIndexOf('/') + 1));
 
 // Sent back by a moderator: words typed and not saved yet go with it.
@@ -390,7 +401,7 @@ const save = () => {
         gallery.value.reset(response.data.photos);
     }
     return response;
-    }, 'Festival updated', () => form.name === sent.name && form.intro === sent.intro);
+    }, `${capital(noun.value)} updated`, () => form.name === sent.name && form.intro === sent.intro);
 };
 
 // ----- editions -----
@@ -399,11 +410,12 @@ const newEdition = reactive({ name: '', starts_on: '', ends_on: '' });
 const editing = ref(null);
 const editionForm = reactive({ name: '', starts_on: '', ends_on: '' });
 
-const dates = (edition) => ({ name: edition.name.trim(), starts_on: edition.starts_on || null, ends_on: edition.ends_on || null });
+const dates = (edition) => ({ name: edition.name.trim(), ...(isCollection.value ? {} : { starts_on: edition.starts_on || null, ends_on: edition.ends_on || null }) });
 
 const addEdition = async () => {
     const saved = await run(() => axios.post(`${base()}/editions`, dates(newEdition)));
-    if (saved) show(true, saved.data.current_edition_id === Math.max(...saved.data.editions.map((e) => e.id))
+    if (saved && isCollection.value) show(true, 'List added');
+    else if (saved) show(true, saved.data.current_edition_id === Math.max(...saved.data.editions.map((e) => e.id))
         ? 'Edition added: it is the current one now'
         : 'Edition added to the past years');
     if (saved) Object.assign(newEdition, { name: '', starts_on: '', ends_on: '' });
@@ -415,15 +427,22 @@ const openEdition = (edition) => {
 };
 
 const saveEdition = async (edition) => {
-    const saved = await run(() => axios.post(`${base()}/editions/${edition.id}`, dates(editionForm)), 'Edition updated');
+    const saved = await run(() => axios.post(`${base()}/editions/${edition.id}`, dates(editionForm)), `${capital(part.value)} updated`);
     if (saved) editing.value = null;
 };
 
 const makeCurrent = (edition) => run(() => axios.post(`${base()}/editions/${edition.id}/current`), `${edition.name} leads the page now`);
 
+// A collection's lists: this one changes places with the one above it.
+const moveUp = (index) => {
+    const ids = page.value.editions.map((list) => list.id);
+    [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]];
+    return run(() => axios.post(`${base()}/order`, { list_ids: ids }), 'List moved up');
+};
+
 const removeEdition = (edition) => {
-    if (confirm(`Delete the ${edition.name} edition? Its list of shows goes with it; the shows themselves are untouched.`)) {
-        run(() => axios.delete(`${base()}/editions/${edition.id}`), 'Edition deleted');
+    if (confirm(`Delete the ${edition.name} ${part.value}? Its list of shows goes with it; the shows themselves are untouched.`)) {
+        run(() => axios.delete(`${base()}/editions/${edition.id}`), `${capital(part.value)} deleted`);
     }
 };
 
@@ -513,7 +532,7 @@ const findOrganizers = () => {
 const saveSettings = async () => {
     const saved = await run(() => axios.post(`${base()}/settings`, {
         slug: settings.slug.trim(),
-        editor_organizer_id: settings.editor.id,
+        ...(isCollection.value ? {} : { editor_organizer_id: settings.editor.id }),
     }), 'Settings saved');
     if (saved && saved.data.edit_base !== props.collection.edit_base) {
         window.location.href = `${saved.data.edit_base}/edit`;

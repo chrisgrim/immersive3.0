@@ -84,6 +84,16 @@
             </a>
         @endif
 
+        {{-- Collections, as in the desktop dropdown: admins only. --}}
+        @if(auth()->user()->isAdmin())
+            <a href="/hosting/collections" class="flex items-center justify-between text-2xl py-4" data-menu-collections>
+                Collections
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 18l6-6-6-6"/>
+                </svg>
+            </a>
+        @endif
+
         <a href="/communities" class="flex items-center justify-between text-2xl py-4">
             Communities
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

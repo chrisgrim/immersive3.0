@@ -58,9 +58,11 @@ Route::GET('/organizers/{organizer}', [OrganizerController::class, 'show'])
     ->name('organizers.show');
 
 Route::GET('/venues/{venue}', [VenueController::class, 'show'])->name('venues.show');
-// A festival's page (the code says collection; people never see that word).
-// The address is spelled once, in EventCollection::PATH_PREFIX.
-Route::GET('/'.EventCollection::PATH_PREFIX.'/{slug}', [CollectionController::class, 'show'])->name('festival.show');
+// A festival's page, and a collection's (Everything Immersive's own lists).
+// One controller, told which kind by the route; the addresses are spelled
+// once, in EventCollection::PATHS (/festival/..., /series/...).
+Route::GET('/'.EventCollection::PATHS[EventCollection::KIND_FESTIVAL].'/{slug}', [CollectionController::class, 'show'])->defaults('kind', EventCollection::KIND_FESTIVAL)->name('festival.show');
+Route::GET('/'.EventCollection::PATHS[EventCollection::KIND_COLLECTION].'/{slug}', [CollectionController::class, 'show'])->defaults('kind', EventCollection::KIND_COLLECTION)->name('series.show');
 
 // Redirect singular versions to plural with 301 redirects
 Route::GET('/event/{slug}', function ($slug) {
@@ -204,28 +206,38 @@ Route::middleware(['auth'])->group(function () {
             Route::GET('/festivals/new', [HostCollectionController::class, 'create'])->name('festivals.create');
             Route::POST('/festivals', [HostCollectionController::class, 'store'])->name('festivals.store')->middleware('throttle:20,60,web199:');
 
-            // Festival pages (collections in the code): the team of the
-            // organizer that keeps one, and staff (EventCollectionPolicy::edit).
+            // Collections, the same screens: admins only (the policy again,
+            // asked by the controller with the kind the route gives).
+            Route::GET('/collections', [HostCollectionController::class, 'index'])->defaults('kind', EventCollection::KIND_COLLECTION)->name('lists');
+            Route::GET('/collections/new', [HostCollectionController::class, 'create'])->defaults('kind', EventCollection::KIND_COLLECTION)->name('lists.create');
+            Route::POST('/collections', [HostCollectionController::class, 'store'])->defaults('kind', EventCollection::KIND_COLLECTION)->name('lists.store')->middleware('throttle:20,60,web199:');
+
+            // The editor, at /hosting/festival/{slug} and /hosting/series/{slug}.
+            // A festival: the team of the organizer that keeps it, and staff.
+            // A collection: admins (EventCollectionPolicy::edit).
             // Outside can:host, as the Festivals page is: an older owner with
             // no organizer_user row keeps the page too.
-            Route::prefix(EventCollection::PATH_PREFIX)->name('collections.')->controller(HostCollectionController::class)->middleware('can:edit,collection')->group(function () {
-                Route::GET('/{collection}/edit', 'edit')->name('edit');
-                Route::POST('/{collection}', 'update')->name('update');
-                // A page sent back goes to the moderators again.
-                Route::POST('/{collection}/submit', 'submit')->name('submit');
-                // Admins only, on the editor: the address, who keeps it, and taking it down.
-                Route::POST('/{collection}/settings', 'settings')->name('settings')->middleware('can:update,collection');
-                Route::DELETE('/{collection}', 'destroy')->name('destroy')->middleware('can:delete,collection');
-                Route::POST('/{collection}/photos', 'photos')->name('photos');
-                Route::GET('/{collection}/events', 'searchEvents')->name('events.search');
-                Route::POST('/{collection}/editions', 'storeEdition')->name('editions.store');
-                Route::POST('/{collection}/editions/{edition}', 'updateEdition')->name('editions.update');
-                Route::DELETE('/{collection}/editions/{edition}', 'destroyEdition')->name('editions.destroy');
-                Route::POST('/{collection}/editions/{edition}/current', 'makeCurrent')->name('editions.current');
-                Route::POST('/{collection}/editions/{edition}/events', 'addEvent')->name('editions.events.store');
-                Route::POST('/{collection}/editions/{edition}/order', 'orderEvents')->name('editions.events.order');
-                Route::DELETE('/{collection}/editions/{edition}/events/{event}', 'removeEvent')->whereNumber('event')->name('editions.events.destroy');
-            });
+            foreach (EventCollection::PATHS as $kind => $path) {
+                Route::prefix($path)->name($kind.'.')->controller(HostCollectionController::class)->middleware('can:edit,collection')->group(function () {
+                    Route::GET('/{collection}/edit', 'edit')->name('edit');
+                    Route::POST('/{collection}', 'update')->name('update');
+                    // A page sent back goes to the moderators again.
+                    Route::POST('/{collection}/submit', 'submit')->name('submit');
+                    // Admins only, on the editor: the address, who keeps it, and taking it down.
+                    Route::POST('/{collection}/settings', 'settings')->name('settings')->middleware('can:update,collection');
+                    Route::DELETE('/{collection}', 'destroy')->name('destroy')->middleware('can:delete,collection');
+                    Route::POST('/{collection}/photos', 'photos')->name('photos');
+                    Route::GET('/{collection}/events', 'searchEvents')->name('events.search');
+                    Route::POST('/{collection}/order', 'orderLists')->name('order');
+                    Route::POST('/{collection}/editions', 'storeEdition')->name('editions.store');
+                    Route::POST('/{collection}/editions/{edition}', 'updateEdition')->name('editions.update');
+                    Route::DELETE('/{collection}/editions/{edition}', 'destroyEdition')->name('editions.destroy');
+                    Route::POST('/{collection}/editions/{edition}/current', 'makeCurrent')->name('editions.current');
+                    Route::POST('/{collection}/editions/{edition}/events', 'addEvent')->name('editions.events.store');
+                    Route::POST('/{collection}/editions/{edition}/order', 'orderEvents')->name('editions.events.order');
+                    Route::DELETE('/{collection}/editions/{edition}/events/{event}', 'removeEvent')->whereNumber('event')->name('editions.events.destroy');
+                });
+            }
 
             // Routes that require hosting permissions (user must have teams)
             Route::middleware('can:host,App\Models\Event')->group(function () {

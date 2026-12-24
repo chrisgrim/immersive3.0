@@ -8,6 +8,7 @@ use App\Models\CollectionEdition;
 use App\Models\Event;
 use App\Models\EventCollection;
 use App\Models\Organizer;
+use App\Support\Collections\CollectionWriter;
 use App\Support\PhotoGallery;
 use App\Support\Projects\InstanceAddress;
 use App\Support\Projects\RunRow;
@@ -16,7 +17,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Mews\Purifier\Facades\Purifier;
 
 /**
  * Festival pages, the way venues work: the Festivals page (/hosting/festivals)
@@ -25,6 +25,11 @@ use Mews\Purifier\Facades\Purifier;
  * and photo, its editions, and the listings in each. Who keeps it, its
  * address and deleting it are an admin's (settings/destroy, the policy's
  * update/delete), on the editor too. Approval is AdminCollectionController.
+ *
+ * Collections (EventCollection::KIND_COLLECTION) use the same screens at
+ * /hosting/collections and /hosting/series/{slug}/edit, for admins alone: no
+ * organizer, no approval, lists in an admin's order instead of dated editions.
+ * The routes say which kind a list or a new page is ($kind).
  */
 class HostCollectionController extends Controller
 {
@@ -36,12 +41,21 @@ class HostCollectionController extends Controller
 
     // ----- the Festivals page -----
 
-    /** Your festivals: every page you keep (admins: every page there is), 20 a page. */
-    public function index(Request $request)
+    /**
+     * Your festivals: every one you keep (admins: every one there is), 20 a
+     * page. Or, at /hosting/collections, the collections: admins only.
+     */
+    public function index(Request $request, string $kind = EventCollection::KIND_FESTIVAL)
     {
         $user = $request->user();
+        $collections = $kind === EventCollection::KIND_COLLECTION;
+
+        if ($collections) {
+            $this->authorize('create', [EventCollection::class, $kind]);
+        }
 
         $festivals = EventCollection::query()
+            ->where('kind', $kind)
             ->unless($user->isAdmin(), fn ($query) => $query->keptBy($user))
             ->with('editor:id,name')
             ->withIsPublic()
@@ -52,18 +66,26 @@ class HostCollectionController extends Controller
 
         return view('collections.index', [
             'festivals' => $festivals,
-            'canCreate' => $user->can('create', EventCollection::class),
-            'isAdmin' => $user->isAdmin(),
+            'kind' => $kind,
+            'canCreate' => $user->can('create', [EventCollection::class, $kind]),
+            'createUrl' => self::pagesUrl($kind).'/new',
+            'heading' => match (true) {
+                $collections => 'Collections',
+                $user->isAdmin() => 'Festivals',
+                default => $festivals->total() === 1 ? 'Your festival' : 'Your festivals',
+            },
         ]);
     }
 
-    /** Add a festival: its name and which of your organizers runs it (admins: any). */
-    public function create(Request $request)
+    /** Add a festival: its name and which of your organizers runs it (admins: any). A collection: its name. */
+    public function create(Request $request, string $kind = EventCollection::KIND_FESTIVAL)
     {
-        $this->authorize('create', EventCollection::class);
+        $this->authorize('create', [EventCollection::class, $kind]);
         $user = $request->user();
 
         return view('collections.create', ['pageFestival' => [
+            'kind' => $kind,
+            'pages_url' => self::pagesUrl($kind),
             'admin' => $user->isAdmin(),
             // The organizers this person may add one under; an admin searches every organizer instead.
             'organizers' => $user->isAdmin() ? [] : Organizer::belongingTo($user)
@@ -76,58 +98,51 @@ class HostCollectionController extends Controller
     }
 
     /**
-     * Add a festival. An invited team's page waits for a moderator (status r,
-     * the approval queue); an admin's is published at once. The address is
-     * made from the name; an admin can change it on the editor afterwards.
+     * Add a festival, or (admins only) a collection. An invited team's page
+     * waits for a moderator (status r, the approval queue); an admin's is
+     * published at once. The address is made from the name; an admin can
+     * change it on the editor afterwards.
      */
-    public function store(Request $request)
+    public function store(Request $request, string $kind = EventCollection::KIND_FESTIVAL)
     {
-        $this->authorize('create', EventCollection::class);
+        $this->authorize('create', [EventCollection::class, $kind]);
         $user = $request->user();
-        $admin = $user->isAdmin();
+        $organizer = null;
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'regex:/[\p{L}\p{N}]/u'],
-            // A festival always belongs to an organizer.
-            'organizer_id' => ['required', 'integer'],
+            // A festival always belongs to an organizer; a collection never does.
+            'organizer_id' => $kind === EventCollection::KIND_FESTIVAL ? ['required', 'integer'] : ['prohibited'],
         ]);
 
-        $organizer = Organizer::find($validated['organizer_id']);
+        if ($kind === EventCollection::KIND_FESTIVAL) {
+            $organizer = Organizer::find($validated['organizer_id']);
 
-        if ($admin) {
-            if (! $organizer) {
-                throw ValidationException::withMessages(['organizer_id' => 'That organizer does not exist.']);
+            if (! CollectionWriter::mayAddUnder($user, $organizer)) {
+                if ($user->isAdmin()) {
+                    throw ValidationException::withMessages(['organizer_id' => 'That organizer does not exist.']);
+                }
+
+                // One refusal whether the organizer is unknown, someone else's or
+                // not invited: it confirms nothing about other organizers.
+                abort(403, CollectionWriter::NOT_INVITED);
             }
-        } elseif (! $organizer || ! $user->belongsToOrganization($organizer) || ! $organizer->allowsFestivals()) {
-            // One refusal whether the organizer is unknown, someone else's or
-            // not invited: it confirms nothing about other organizers.
-            abort(403, 'Festival pages are by invitation. Ask Everything Immersive to turn them on for your organization.');
         }
 
-        $name = trim($validated['name']);
-        $status = $admin ? EventCollection::STATUS_PUBLISHED : EventCollection::STATUS_REVIEW;
-
         try {
-            $collection = DB::transaction(function () use ($name, $status, $organizer, $user) {
-                $collection = EventCollection::create([
-                    'kind' => EventCollection::KIND_FESTIVAL,
-                    'status' => $status,
-                    'name' => $name,
-                    'slug' => EventCollection::uniqueSlug($name),
-                    'editor_organizer_id' => $organizer->id,
-                    'created_by' => $user->id,
-                ]);
-
-                AuditLog::record($collection, 'collection.created', $user, ['editor_organizer_id' => $collection->editor_organizer_id, 'status' => $status]);
-
-                return $collection;
-            });
+            $collection = CollectionWriter::create($user, $kind, $validated['name'], $organizer);
         } catch (UniqueConstraintViolationException) {
-            // Two teams naming one at once: the second asks again and gets the next free address.
+            // Two people naming one at once: the second asks again and gets the next free address.
             throw ValidationException::withMessages(['name' => 'That name was taken just now. Please try again.']);
         }
 
         return response()->json(['collection' => $this->row($collection->load('editor:id,name'))], 201);
+    }
+
+    /** The page listing every one of a kind: /hosting/festivals or /hosting/collections. */
+    private static function pagesUrl(string $kind): string
+    {
+        return route($kind === EventCollection::KIND_COLLECTION ? 'hosting.lists' : 'hosting.festivals', [], false);
     }
 
     /** A page that was sent back goes to the moderators again once its keeper has changed it. */
@@ -162,7 +177,8 @@ class HostCollectionController extends Controller
     public function settings(Request $request, EventCollection $collection)
     {
         $validated = $request->validate([
-            'editor_organizer_id' => ['sometimes', 'required', 'integer'],
+            // Nobody keeps a collection but the admins.
+            'editor_organizer_id' => $collection->isCollection() ? ['prohibited'] : ['sometimes', 'required', 'integer'],
             'slug' => ['sometimes', 'required', 'string', 'max:255', 'regex:'.EventCollection::SLUG_PATTERN],
         ]);
 
@@ -177,7 +193,7 @@ class HostCollectionController extends Controller
             $collection = DB::transaction(function () use ($request, $validated, $collection) {
                 $collection = EventCollection::whereKey($collection->id)->lockForUpdate()->firstOrFail();
 
-                if (isset($validated['slug']) && $validated['slug'] !== $collection->slug && EventCollection::slugTaken($validated['slug'], $collection->id)) {
+                if (isset($validated['slug']) && $validated['slug'] !== $collection->slug && EventCollection::slugTaken($validated['slug'], $collection->kind, $collection->id)) {
                     throw ValidationException::withMessages(['slug' => self::taken($validated['slug'])]);
                 }
 
@@ -205,7 +221,7 @@ class HostCollectionController extends Controller
 
         AuditLog::record($collection, 'collection.deleted', $request->user());
 
-        return response()->json(['deleted' => true, 'redirect' => route('hosting.festivals', [], false)]);
+        return response()->json(['deleted' => true, 'redirect' => self::pagesUrl($collection->kind)]);
     }
 
     private static function taken(string $slug): string
@@ -221,9 +237,7 @@ class HostCollectionController extends Controller
         ]);
 
         if (array_key_exists('intro', $validated)) {
-            // The same cleaning the site's other rich text gets (curated blurbs).
-            $clean = trim((string) Purifier::clean((string) $validated['intro'], 'blurb'));
-            $validated['intro'] = in_array($clean, ['', '<p></p>'], true) ? null : $clean;
+            $validated['intro'] = CollectionWriter::cleanIntro($validated['intro']);
         }
 
         if (isset($validated['name'])) {
@@ -277,24 +291,24 @@ class HostCollectionController extends Controller
 
     // ----- editions -----
 
-    /**
-     * A new edition leads the page from now on; every older one is past.
-     * Unless it is dated earlier than the one leading now: a 2024 added for
-     * history under a live 2027 stays in the past.
-     */
+    /** A new edition (which leads the page, see CollectionWriter::addPart), or a collection's new list, last. */
     public function storeEdition(Request $request, EventCollection $collection)
     {
-        $validated = $request->validate($this->editionRules());
+        CollectionWriter::addPart($collection, $request->validate($this->editionRules($collection)), $request->user());
 
-        DB::transaction(function () use ($collection, $validated, $request) {
-            $edition = $collection->editions()->create($validated);
+        return response()->json($this->pageData($collection->refresh()));
+    }
 
-            if (! $this->isBackfill($collection, $edition)) {
-                $collection->update(['current_edition_id' => $edition->id]);
-            }
+    /** A collection's lists in their new order: every one of them, once each. */
+    public function orderLists(Request $request, EventCollection $collection)
+    {
+        abort_unless($collection->isCollection(), 404);
 
-            AuditLog::record($collection, 'collection.edition_added', $request->user(), ['edition' => $edition->only(['id', 'name'])]);
-        });
+        $validated = $request->validate(['list_ids' => ['required', 'array'], 'list_ids.*' => ['integer', 'distinct']]);
+
+        if (! CollectionWriter::orderParts($collection, array_map('intval', $validated['list_ids']), $request->user())) {
+            throw ValidationException::withMessages(['list_ids' => 'That order does not match the lists here. Please reload and try again.']);
+        }
 
         return response()->json($this->pageData($collection->refresh()));
     }
@@ -303,7 +317,7 @@ class HostCollectionController extends Controller
     {
         $this->assertBelongs($collection, $edition);
 
-        $edition->update($request->validate($this->editionRules()));
+        $edition->update($request->validate($this->editionRules($collection)));
 
         AuditLog::record($collection, 'collection.edition_updated', $request->user(), ['edition' => $edition->only(['id', 'name'])]);
 
@@ -314,6 +328,8 @@ class HostCollectionController extends Controller
     public function makeCurrent(Request $request, EventCollection $collection, CollectionEdition $edition)
     {
         $this->assertBelongs($collection, $edition);
+        // A collection's lists all show open: none of them leads.
+        abort_if($collection->isCollection(), 404);
 
         $collection->update(['current_edition_id' => $edition->id]);
 
@@ -350,7 +366,7 @@ class HostCollectionController extends Controller
             'event_id' => ['required', 'integer', Rule::exists('events', 'id')->where('status', Event::STATUS_PUBLISHED)->whereNull('deleted_at')],
         ]);
 
-        $alreadyIn = fn () => ValidationException::withMessages(['event_id' => 'That show is already in this edition.']);
+        $alreadyIn = fn () => ValidationException::withMessages(['event_id' => "That show is already in this {$collection->partNoun()}."]);
 
         if ($edition->events()->whereKey($validated['event_id'])->exists()) {
             throw $alreadyIn();
@@ -399,7 +415,7 @@ class HostCollectionController extends Controller
         $sent = collect($validated['event_ids'])->map(fn ($id) => (int) $id)->sort()->values();
 
         if ($held->all() !== $sent->all()) {
-            throw ValidationException::withMessages(['event_ids' => 'That order does not match the shows in this edition. Please reload and try again.']);
+            throw ValidationException::withMessages(['event_ids' => "That order does not match the shows in this {$collection->partNoun()}. Please reload and try again."]);
         }
 
         DB::transaction(function () use ($collection, $edition, $validated) {
@@ -418,24 +434,16 @@ class HostCollectionController extends Controller
     // ----- helpers -----
 
     /** @return array<string, array<int, mixed>> */
-    private function editionRules(): array
+    private function editionRules(EventCollection $collection): array
     {
-        return [
-            'name' => ['required', 'string', 'max:60', 'regex:/[\p{L}\p{N}]/u'],
+        $name = ['name' => ['required', 'string', 'max:60', 'regex:/[\p{L}\p{N}]/u']];
+
+        // A collection's lists have no dates: any sent are left out.
+        return $collection->isCollection() ? $name : [
+            ...$name,
             'starts_on' => ['nullable', 'date'],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
         ];
-    }
-
-    /** Dated, and earlier than the edition leading the page now (also dated). */
-    private function isBackfill(EventCollection $collection, CollectionEdition $new): bool
-    {
-        $current = $collection->current_edition_id ? $collection->editions()->find($collection->current_edition_id) : null;
-
-        return $current !== null
-            && $new->starts_on !== null
-            && $current->starts_on !== null
-            && $new->starts_on->lt($current->starts_on);
     }
 
     private function assertBelongs(EventCollection $collection, CollectionEdition $edition): void
@@ -488,7 +496,7 @@ class HostCollectionController extends Controller
         return match (true) {
             $collection->status === EventCollection::STATUS_REVIEW => 'Waiting for a moderator to approve it. You can keep editing; it opens to visitors once approved and a published show is in it.',
             $collection->status === EventCollection::STATUS_REJECTED => 'Sent back by a moderator. Change it, then send it again.',
-            ! $collection->rowIsPublic() => 'Approved. It opens to visitors once a published show is in one of its editions.',
+            ! $collection->rowIsPublic() => $collection->isCollection() ? 'It opens to visitors once a published show is in one of its lists.' : 'Approved. It opens to visitors once a published show is in one of its editions.',
             default => null,
         };
     }
@@ -505,9 +513,9 @@ class HostCollectionController extends Controller
             'status' => $collection->status,
             'public' => $collection->rowIsPublic(),
             'reason' => $collection->rejectionReason(),
-            'open_url' => route('hosting.collections.edit', $collection, false),
+            'open_url' => $collection->editPath(),
             'show_url' => $collection->publicPath(),
-            'submit_url' => $collection->status === EventCollection::STATUS_REJECTED ? route('hosting.collections.submit', $collection, false) : null,
+            'submit_url' => $collection->status === EventCollection::STATUS_REJECTED ? $collection->hostingPath().'/submit' : null,
         ];
     }
 
@@ -539,8 +547,8 @@ class HostCollectionController extends Controller
             'max_photos' => self::MAX_PHOTOS,
             'public_url' => $collection->publicPath(),
             // Where this page's saves go: one place to rename the address.
-            'edit_base' => '/hosting/'.EventCollection::PATH_PREFIX.'/'.$collection->slug,
-            'festivals_url' => route('hosting.festivals', [], false),
+            'edit_base' => $collection->hostingPath(),
+            'festivals_url' => self::pagesUrl($collection->kind),
             'editor' => $collection->editor?->only(['id', 'name']),
             // The admin-only settings (address, who keeps it, delete): shown to admins alone.
             'manage' => (bool) $user?->can('update', $collection),

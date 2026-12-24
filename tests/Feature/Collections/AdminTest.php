@@ -56,7 +56,7 @@ test('an admin moves a festival\'s address and hands it to another organizer; th
 
     expect($collection->fresh()->editor_organizer_id)->toBe($other->id)
         ->and(SlugRedirect::where('path', 'festival/old-fest')->sole()->redirectable_id)->toBe($collection->id)
-        ->and(EventCollection::slugTaken('old-fest'))->toBeTrue()
+        ->and(EventCollection::slugTaken('old-fest', 'festival'))->toBeTrue()
         ->and(AuditLog::where('action', 'collection.updated')->where('subject_id', $collection->id)->exists())->toBeTrue();
 
     // It always belongs to an organizer: it can change hands, never be left without one.
@@ -195,7 +195,7 @@ test('a deleted festival gives its address up and its page is gone', function ()
     $this->actingAs($this->admin)->deleteJson('/hosting/festival/gone-fest')->assertOk()->assertJsonPath('redirect', '/hosting/festivals');
 
     expect(EventCollection::withTrashed()->find($collection->id)->slug)->toBe('deleted--'.$collection->id)
-        ->and(EventCollection::slugTaken('gone-fest'))->toBeFalse()
+        ->and(EventCollection::slugTaken('gone-fest', 'festival'))->toBeFalse()
         ->and(AuditLog::where('action', 'collection.deleted')->where('subject_id', $collection->id)->exists())->toBeTrue();
 
     $this->get('/festival/gone-fest')->assertNotFound();

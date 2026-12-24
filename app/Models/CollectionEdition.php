@@ -10,13 +10,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 /**
  * One edition of a collection: a festival's year ("2027", or "2027 Winter"
  * when a year holds two), with its own dates and its own list of listings,
- * in the order its keeper puts them.
+ * in the order its keeper puts them. Or one of a collection's lists
+ * ("Winners"): no dates, and a `position` among the others.
  */
 class CollectionEdition extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['collection_id', 'name', 'starts_on', 'ends_on'];
+    protected $fillable = ['collection_id', 'name', 'starts_on', 'ends_on', 'position'];
 
     /** A changed edition is a changed page (the sitemap's lastmod). */
     protected $touches = ['collection'];
