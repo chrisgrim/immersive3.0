@@ -45,7 +45,7 @@ trait AnswersCollections
     /** The page whole: its words and every list, in order. @return array<string, mixed> */
     protected function pageDetail(EventCollection $collection, User $user): array
     {
-        $editions = $collection->editions()->with(['events' => fn ($query) => $query->with(['organizer:id,name', 'location', 'remotelocations'])])->get();
+        $editions = $collection->editions()->with(['events' => fn ($query) => $query->with(['organizer:id,name,user_id', 'location', 'remotelocations'])])->get();
 
         return [
             ...$this->pageRow($collection),

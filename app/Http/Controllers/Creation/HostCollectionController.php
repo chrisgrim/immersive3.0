@@ -368,20 +368,20 @@ class HostCollectionController extends Controller
 
         $alreadyIn = fn () => ValidationException::withMessages(['event_id' => "That show is already in this {$collection->partNoun()}."]);
 
-        if ($edition->events()->whereKey($validated['event_id'])->exists()) {
-            throw $alreadyIn();
-        }
-
-        $position = ((int) $edition->events()->max('collection_edition_event.position')) + 1;
-
         try {
-            $edition->events()->attach($validated['event_id'], ['position' => $position]);
+            CollectionWriter::locked($collection, function () use ($collection, $edition, $validated, $alreadyIn) {
+                if ($edition->events()->whereKey($validated['event_id'])->exists()) {
+                    throw $alreadyIn();
+                }
+
+                $position = ((int) $edition->events()->max('collection_edition_event.position')) + 1;
+                $edition->events()->attach($validated['event_id'], ['position' => $position]);
+                $collection->touch();
+            });
         } catch (UniqueConstraintViolationException) {
             // Two saves at once: the second finds it there after all.
             throw $alreadyIn();
         }
-
-        $collection->touch();
 
         AuditLog::record($collection, 'collection.show_added', $request->user(), ['edition' => $edition->id, 'event_id' => (int) $validated['event_id']]);
 
@@ -392,9 +392,11 @@ class HostCollectionController extends Controller
     {
         $this->assertBelongs($collection, $edition);
 
-        abort_unless($edition->events()->detach($event) > 0, 404);
+        CollectionWriter::locked($collection, function () use ($collection, $edition, $event) {
+            abort_unless($edition->events()->detach($event) > 0, 404);
 
-        $collection->touch();
+            $collection->touch();
+        });
 
         AuditLog::record($collection, 'collection.show_removed', $request->user(), ['edition' => $edition->id, 'event_id' => $event]);
 
@@ -411,14 +413,15 @@ class HostCollectionController extends Controller
             'event_ids.*' => ['integer', 'distinct'],
         ]);
 
-        $held = $edition->events()->pluck('events.id')->map(fn ($id) => (int) $id)->sort()->values();
         $sent = collect($validated['event_ids'])->map(fn ($id) => (int) $id)->sort()->values();
 
-        if ($held->all() !== $sent->all()) {
-            throw ValidationException::withMessages(['event_ids' => "That order does not match the shows in this {$collection->partNoun()}. Please reload and try again."]);
-        }
+        CollectionWriter::locked($collection, function () use ($collection, $edition, $validated, $sent) {
+            $held = $edition->events()->pluck('events.id')->map(fn ($id) => (int) $id)->sort()->values();
 
-        DB::transaction(function () use ($collection, $edition, $validated) {
+            if ($held->all() !== $sent->all()) {
+                throw ValidationException::withMessages(['event_ids' => "That order does not match the shows in this {$collection->partNoun()}. Please reload and try again."]);
+            }
+
             foreach (array_values($validated['event_ids']) as $position => $eventId) {
                 $edition->events()->updateExistingPivot($eventId, ['position' => $position]);
             }
@@ -525,7 +528,7 @@ class HostCollectionController extends Controller
         // Every listing picked, published or not, so the keeper sees what will
         // appear once a show is approved; the public page filters.
         $editions = $collection->editions()->with([
-            'events' => fn ($query) => $query->with(['organizer:id,name,slug,status', 'location', 'remotelocations', 'images']),
+            'events' => fn ($query) => $query->with(['organizer:id,name,slug,status,user_id', 'location', 'remotelocations', 'images']),
         ])->get();
 
         InstanceAddress::primeFirstDays($editions->flatMap->events);

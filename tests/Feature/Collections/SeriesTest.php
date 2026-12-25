@@ -236,3 +236,9 @@ test('two batches for one new list fill one list, and a show gone meanwhile is r
         ->and($list->events()->pluck('events.id')->all())->toBe([$one->id])
         ->and(DB::table('collection_edition_event')->where('event_id', $two->id)->exists())->toBeTrue();
 });
+
+test('a list named like something already on the page still gets a link of its own', function () {
+    $list = collectionWith(['Workshops' => ['One'], 'Shows' => ['Two']])->editions()->where('name', 'Shows')->sole();
+
+    $this->get('/series/terpeca-2026')->assertOk()->assertSee('id="shows-'.$list->id.'"', false)->assertSee('href="#shows-'.$list->id.'"', false);
+});

@@ -68,7 +68,8 @@ class CollectionPage
      */
     private static function forLists(Collection $sections): array
     {
-        $taken = [];
+        // Ids the page itself uses (show.blade.php, the layout).
+        $taken = ['shows' => true, 'app' => true, 'header' => true];
 
         $lists = $sections
             ->filter(fn (array $section) => $section['shows']->isNotEmpty())

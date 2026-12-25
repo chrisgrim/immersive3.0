@@ -98,7 +98,7 @@ class SetCollectionShows extends Tool
         // Not when another call made it a moment ago: this call's dates still go on it.
         $made = $edition->wasRecentlyCreated;
 
-        $changes = array_filter(['name' => isset($validated['rename_to']) ? trim($validated['rename_to']) : null]) + ($made ? [] : $dates);
+        $changes = (isset($validated['rename_to']) ? ['name' => trim($validated['rename_to'])] : []) + ($made ? [] : $dates);
         if ($changes !== []) {
             $edition->update($changes);
             AuditLog::record($collection, 'collection.edition_updated', $user, ['edition' => $edition->only(['id', 'name'])]);
@@ -141,7 +141,7 @@ class SetCollectionShows extends Tool
     /** @param  array<int, int>  $ids */
     private function rows(array $ids, $user): array
     {
-        return Event::whereKey($ids)->with(['organizer:id,name', 'location', 'remotelocations'])->get()
+        return Event::whereKey($ids)->with(['organizer:id,name,user_id', 'location', 'remotelocations'])->get()
             ->map(fn (Event $event) => $this->showRow($event, $user))->values()->all();
     }
 

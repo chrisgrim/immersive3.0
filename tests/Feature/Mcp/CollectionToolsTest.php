@@ -216,3 +216,31 @@ test('the words and the photo change, and a refused download changes nothing', f
         ->and($collection->fresh()->intro)->not->toContain('script')
         ->and($collection->fresh()->largeImagePath)->toStartWith('collection-images/best/');
 });
+
+test('a show\'s own page stands for all its runs, so its address is asked about, not taken for the first run', function () {
+    $first = publishedListing('Night Walk', 'Rome');
+    $second = publishedListing('Night Walk Oslo', 'Oslo');
+    $project = App\Models\Project::factory()->create(['slug' => $first->slug]);
+    $first->update(['project_id' => $project->id, 'instance_slug' => 'rome']);
+    $second->update(['project_id' => $project->id, 'instance_slug' => 'oslo']);
+    EventCollection::factory()->collection()->create(['slug' => 'best']);
+
+    ($this->ask)(SetCollectionShows::class, ['slug' => 'best', 'list' => 'Winners', 'shows' => ["/events/{$first->slug}"]])->assertOk()->assertSee('several')->assertSee('"added":0');
+    ($this->ask)(SetCollectionShows::class, ['slug' => 'best', 'list' => 'Winners', 'shows' => ["/events/{$first->slug}/oslo"]])->assertOk()->assertSee('"added":1');
+    expect(inList('best', 'Winners'))->toBe(['Night Walk Oslo']);
+});
+
+test('a list can be called 0, and an older owner sees the name of their own show that is off the site', function () {
+    EventCollection::factory()->collection()->create(['slug' => 'best']);
+    ($this->ask)(SetCollectionShows::class, ['slug' => 'best', 'list' => 'Winners'])->assertOk();
+    ($this->ask)(SetCollectionShows::class, ['slug' => 'best', 'list' => 'Winners', 'rename_to' => '0'])->assertOk();
+    expect(EventCollection::sole()->editions()->sole()->name)->toBe('0');
+
+    // An owner with no organizer_user row.
+    $team = Organizer::factory()->create(['status' => 'p']);
+    $team->users()->detach();
+    $festival = EventCollection::factory()->create(['slug' => 'fringe', 'editor_organizer_id' => $team->id]);
+    $own = publishedListing('My Own Show', 'Oslo', ['status' => 'r'], $team);
+    $festival->editions()->create(['name' => '2027'])->events()->attach($own->id, ['position' => 1]);
+    ($this->ask)(ListCollections::class, ['slug' => 'fringe'], $team->owner, ['mcp:use'])->assertOk()->assertSee('My Own Show');
+});

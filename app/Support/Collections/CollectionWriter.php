@@ -105,6 +105,20 @@ class CollectionWriter
         });
     }
 
+    /**
+     * Any change to which shows a list holds, or their order: one at a time
+     * per page, so the website's editor and Claude's tools never work out a
+     * place from a list the other is changing.
+     */
+    public static function locked(EventCollection $collection, callable $change): mixed
+    {
+        return DB::transaction(function () use ($collection, $change) {
+            EventCollection::whereKey($collection->id)->lockForUpdate()->first();
+
+            return $change();
+        });
+    }
+
     /** The lists or editions going by this name, capitals aside. @return Collection<int, CollectionEdition> */
     public static function partNamed(EventCollection $collection, string $name): Collection
     {

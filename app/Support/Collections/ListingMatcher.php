@@ -52,7 +52,7 @@ class ListingMatcher
             $entry = trim($entry);
             $hits = $this->direct($entry) ?? $byName->get(self::key($entry), collect());
             if ($hits->isEmpty()) {
-                $hits = $this->rows->where('slug', $entry);
+                $hits = $this->atSlug($entry);
             }
 
             $live = $hits->filter(fn ($row) => $row->status === Event::STATUS_PUBLISHED || in_array((int) $row->id, $this->held, true))->values();
@@ -92,12 +92,25 @@ class ListingMatcher
         }
 
         if (! isset($m[2])) {
-            return $this->rows->where('slug', $m[1])->values();
+            return $this->atSlug($m[1]);
         }
 
         $project = DB::table('projects')->where('slug', $m[1])->whereNull('deleted_at')->value('id');
 
         return $project ? $this->rows->where('project_id', $project)->where('instance_slug', $m[2])->values() : collect();
+    }
+
+    /**
+     * What opens at /events/{slug}, as EventController::show decides it: a
+     * show's page first, which stands for every run it has (its first run
+     * often holds the same slug), then the one listing.
+     */
+    private function atSlug(string $slug): Collection
+    {
+        $project = DB::table('projects')->where('slug', $slug)->whereNull('deleted_at')->value('id');
+        $runs = $project ? $this->rows->where('project_id', $project)->values() : collect();
+
+        return $runs->isNotEmpty() ? $runs : $this->rows->where('slug', $slug)->values();
     }
 
     /** Live listings whose name holds this one, or is held by it. @return array<int, int> */

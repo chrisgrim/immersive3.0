@@ -8,7 +8,7 @@
             <div class="mx-auto flex flex-1 md:min-w-0 flex-col md:flex-row">
                 <!-- Section cards -->
                 <div
-                    class="flex-shrink-0 overflow-y-auto border-r border-gray-200 w-full lg-air:w-[40rem] xl-air:w-[56rem] lg-air:block"
+                    class="flex-shrink-0 overflow-y-auto border-r border-gray-200 w-full md:w-[32rem] lg-air:w-[40rem] xl-air:w-[56rem] lg-air:block"
                     :class="{ 'hidden': currentSection }">
                     <div class="flex items-center justify-center">
                         <nav class="relative flex flex-col items-center flex-shrink-0 w-full mx-auto pt-12">
