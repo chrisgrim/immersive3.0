@@ -162,7 +162,8 @@ class EiServer extends Server
     (/festival/...) belongs to an organizer and has editions by year. A
     collection (/series/...) is Everything Immersive's own, such as TERPECA
     2026 with Winners and Finalists: admins only. `list-collections` finds
-    them, `create-collection` makes one, `set-collection-shows` fills one list
+    them, `create-collection` makes one (its description says how to tell a
+    listing, a festival and a collection apart; ask when it is not clear), `set-collection-shows` fills one list
     at a time in the order given, `update-collection` changes the words and
     photo. Always tell the user every show that came back under `not_placed`,
     and never pick between `choices` for them. Deleting a page is done on the
