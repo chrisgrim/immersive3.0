@@ -7,8 +7,8 @@ use App\Models\Event;
 use App\Models\EventCollection;
 use App\Support\Projects\InstanceAddress;
 use App\Support\Projects\RunRow;
-use App\Support\Slug;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * What a festival's page says, from the published listings in its editions:
@@ -75,7 +75,8 @@ class CollectionPage
             ->filter(fn (array $section) => $section['shows']->isNotEmpty())
             ->map(function (array $section) use (&$taken) {
                 // Two lists of one name still get a link each, and never one another list's name makes.
-                $anchor = $base = Slug::base($section['name'], 'list');
+                // A name with no plain letters goes by its id: the same link on every load.
+                $anchor = $base = Str::slug($section['name']) ?: 'list-'.$section['id'];
                 for ($n = 2; isset($taken[$anchor]); $n++) {
                     $anchor = $base.'-'.$n;
                 }

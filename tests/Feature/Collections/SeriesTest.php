@@ -246,3 +246,11 @@ test('a list named like something already on the page, or like another list, sti
 
     expect($ids[1])->toBe(['shows-2', 'shows-2-2', 'shows-3'])->and(array_values(array_intersect($links[1], $ids[1])))->toBe($ids[1]);
 });
+
+test('a list named in another script keeps the same link on every load', function () {
+    $list = collectionWith(['Winners' => ['One'], '你好世界' => ['Two']])->editions()->where('name', '你好世界')->sole();
+
+    foreach ([1, 2] as $load) {
+        $this->get('/series/terpeca-2026')->assertOk()->assertSee('<section id="list-'.$list->id.'"', false)->assertSee('href="#list-'.$list->id.'"', false);
+    }
+});
