@@ -74,9 +74,12 @@ class CollectionPage
         $lists = $sections
             ->filter(fn (array $section) => $section['shows']->isNotEmpty())
             ->map(function (array $section) use (&$taken) {
-                // Two lists of one name still get a link each.
-                $anchor = Slug::base($section['name'], 'list');
-                $section['anchor'] = isset($taken[$anchor]) ? $anchor.'-'.$section['id'] : $anchor;
+                // Two lists of one name still get a link each, and never one another list's name makes.
+                $anchor = $base = Slug::base($section['name'], 'list');
+                for ($n = 2; isset($taken[$anchor]); $n++) {
+                    $anchor = $base.'-'.$n;
+                }
+                $section['anchor'] = $anchor;
                 $taken[$anchor] = true;
 
                 return $section;
