@@ -10,7 +10,7 @@ use Carbon\CarbonInterface;
 
 /**
  * An admin's featured rank on an event (config/featured.php), the one place
- * it is written: the star on a card (max or 0), the pop-up on the event page
+ * it is written: the arrow on a card (max or 0), the pop-up on the event page
  * (any value), "Approve and Feature" in the queue (max), and the hourly
  * decay (one point per elapsed period). The listing sorts on it first
  * (Event::featuredFirstSort), so every write here also reaches the search
@@ -88,7 +88,7 @@ class SetFeaturedRank
         return $event;
     }
 
-    /** Feature at the top rank (the star, Approve and Feature). */
+    /** Feature at the top rank (the arrow, Approve and Feature). */
     public function feature(Event $event, ?User $by = null): Event
     {
         return $this->handle($event, static::maxRank(), $by);

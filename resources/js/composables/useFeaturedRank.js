@@ -1,6 +1,6 @@
 /**
  * An admin's featured rank on an event (config/featured.php on the server),
- * shared by the star on a card (featured-star.vue) and the control on the
+ * shared by the up arrow on a card (featured-arrow.vue) and the control on the
  * event page (event-actions.vue). The range comes from window.Laravel.featured
  * (the master layout), so tuning the config reaches both without a build; the
  * fallbacks are the config's own defaults.

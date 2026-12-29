@@ -122,13 +122,14 @@ const SECTIONS = [
     },
     {
         key: 'admin',
-        title: 'Admin',
-        line: 'Emails for the review queue. Turning one off only stops your email; the queue is unchanged.',
+        title: 'Admin emails',
+        line: 'Turning one off only stops your email; the review queue is unchanged.',
         rows: [
             { key: 'events', title: 'New events to review', line: 'An email for every event sent for review.' },
             { key: 'organizers', title: 'New organizations to review', line: 'An email for every new organization sent for review.' },
             { key: 'claims', title: 'Claims and name changes', line: 'Ownership claims on organizations, and requests to change a name.' },
             { key: 'show_run_requests', title: 'Show run requests waiting', line: 'A request to join a show run that its owner has not answered in 3 days.' },
+            { key: 'site_updates', title: 'Site updates', line: 'A copy of each new Site Updates post when a change to the site goes live.' },
         ],
     },
 ];

@@ -1,7 +1,7 @@
 <template>
     <!-- Admins only, on published cards only (an under-review card in the
          approval list, a draft, has no place on What's New yet): the
-         publisher's star. Top-left; the heart (favorite-event.vue) has the
+         up arrow. Top-left; the heart (favorite-event.vue) has the
          top-right corner. Renders nothing otherwise, so the grid can always
          include it. -->
     <div v-if="isAdmin && isPublished" class="absolute left-0 top-0 z-20 flex items-center justify-center w-16 h-16">
@@ -16,19 +16,13 @@
         >
             <!-- Drawn like the heart beside it (favorite-event.vue): white
                  with a black outline on desktop, see-through dark with a
-                 white outline on phones, and filled when on. Round joins
-                 soften the five tips. -->
-            <svg
-                viewBox="0 0 32 32"
-                stroke-linejoin="round"
-                stroke-linecap="round"
+                 white outline on phones, and filled when on. -->
+            <up-arrow-icon
                 :class="[
                     'w-12 h-12 stroke-[2px] overflow-visible transition-transform hover:scale-125 md:w-10 md:h-10',
                     featured ? 'fill-yellow-400 stroke-yellow-400' : 'fill-[#0000006e] stroke-white md:fill-white md:stroke-black',
                 ]"
-            >
-                <path d="M16 2.48L20.56 11.92L30.88 13.28L23.36 20.48L25.25 30.72L16 25.76L6.75 30.72L8.64 20.48L1.12 13.28L11.44 11.92Z" />
-            </svg>
+            />
         </button>
     </div>
 </template>
@@ -36,6 +30,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
 import { useFeaturedRank } from '@/composables/useFeaturedRank';
+import UpArrowIcon from '@/GlobalComponents/up-arrow-icon.vue';
 
 const props = defineProps({
     user: { type: Object, default: null },
@@ -52,7 +47,7 @@ const isPublished = computed(() => props.event.status === 'p');
 
 const { maxRank, setRank } = useFeaturedRank();
 
-// Local optimistic copy of the rank, like the heart: the star fills at once
+// Local optimistic copy of the rank, like the heart: the arrow fills at once
 // and goes back if the request fails.
 const rank = ref(Number(props.event.featured_rank) || 0);
 const pending = ref(false);
@@ -80,7 +75,7 @@ const onClick = async () => {
         emit('change', rank.value);
     } catch (error) {
         rank.value = previous; // revert on failure (network error, 403, 419, etc.)
-        console.error('[featured-star] failed to update featured rank', error);
+        console.error('[featured-arrow] failed to update featured rank', error);
     } finally {
         pending.value = false;
     }

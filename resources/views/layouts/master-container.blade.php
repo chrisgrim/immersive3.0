@@ -63,7 +63,7 @@
                 // everyone without a code change (see config/services.php).
                 mcpPublic: {!! config('services.mcp.public') ? 'true' : 'false' !!},
                 // Featured events (config/featured.php): what the admin's
-                // star sets, and the range the event page's pop-up offers.
+                // arrow sets, and the range the event page's pop-up offers.
                 featured: { maxRank: {{ \App\Actions\Admin\SetFeaturedRank::maxRank() }}, decayDays: {{ \App\Actions\Admin\SetFeaturedRank::decayDays() }} },
                 // This page view's analytics id (RecordPageView), for the
                 // time-on-page beacon (analyticsDuration) and the load ping

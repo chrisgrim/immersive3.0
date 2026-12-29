@@ -466,7 +466,7 @@ class AdminEventController extends Controller
     }
 
     /**
-     * The featured rank on What's New (config/featured.php): the star on a
+     * The featured rank on What's New (config/featured.php): the arrow on a
      * card sends the top rank or 0, the event page's pop-up any value
      * between. Admins only, by the route's policy check (EventPolicy::feature).
      * Answers the saved rank and the clock, plus the range for the client.

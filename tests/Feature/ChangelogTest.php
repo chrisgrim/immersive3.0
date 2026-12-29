@@ -30,3 +30,10 @@ test('a post can carry no raw HTML or script links', function () {
         unlink($file);
     }
 });
+
+test('the page and the footer call it Site Updates, not What\'s New', function () {
+    $this->withoutVite()->get('/changelog')->assertOk()
+        ->assertSee('<h1 class="text-[3.2rem] md:text-[4rem] leading-tight font-semibold text-[#222222]">Site Updates</h1>', false)
+        ->assertSee('>Site Updates</a>', false)
+        ->assertDontSee('>What\'s New</a>', false);
+});

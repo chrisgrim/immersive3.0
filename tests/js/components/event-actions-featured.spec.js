@@ -1,6 +1,6 @@
 /**
  * Specs for the admin's featured control in PageComponents/EventShow/event-actions.vue:
- * a star with the current rank that opens a small pop-up offering 0..max; a
+ * an up arrow with the current rank that opens a small pop-up offering 0..max; a
  * pick saves it (optimistically, reverting on failure) and closes the pop-up.
  * Nobody but an admin sees it; the Share and Save buttons are untouched.
  */
@@ -25,7 +25,7 @@ test('a user or a moderator sees only Share and Save', () => {
     expect(mountActions({}, { id: 1, isAdmin: false }).findAll('button')).toHaveLength(2);
 });
 
-test('an admin sees the current rank on the star', () => {
+test('an admin sees the current rank on the arrow', () => {
     expect(control(mountActions()).text()).toContain('Feature');
     expect(control(mountActions({ featured_rank: 4 })).text()).toContain('Featured 4');
 });
@@ -52,7 +52,7 @@ test('on a listing that is not public yet the pop-up says the clock waits for pu
     expect(live.find('[data-featured-waiting]').exists()).toBe(false);
 });
 
-test('picking a rank saves it, shows it on the star and closes the pop-up', async () => {
+test('picking a rank saves it, shows it on the arrow and closes the pop-up', async () => {
     window.Laravel.featured = { maxRank: 5, decayDays: 3 };
     window.axios.patch.mockResolvedValueOnce({ data: { featured_rank: 3 } });
     const wrapper = mountActions({ featured_rank: 5 });

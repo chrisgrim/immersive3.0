@@ -391,17 +391,17 @@ class User extends Authenticatable implements PasskeyUser
      */
     public const NOTIFICATION_KEYS = [
         'messages', 'saved_event_dates', 'followed_organizer_events', 'saved_search_matches',
-        'closing_soon', 'events', 'organizers', 'claims', 'show_run_requests',
+        'closing_soon', 'events', 'organizers', 'claims', 'show_run_requests', 'site_updates',
     ];
 
-    public const ADMIN_NOTIFICATION_KEYS = ['events', 'organizers', 'claims'];
+    public const ADMIN_NOTIFICATION_KEYS = ['events', 'organizers', 'claims', 'site_updates'];
 
     /**
      * What a key means while it was never set, so the settings page and every
      * sender agree: `messages` and `closing_soon` honor the old "don't email
      * me" setting (users.silence = 'y', which the old profile page wrote);
      * `claims` follows `organizers`, which covered claims and name changes
-     * before it had a switch of its own.
+     * before it had a switch of its own; `site_updates` starts off.
      */
     private function notificationFallback(string $key): ?bool
     {
@@ -410,6 +410,8 @@ class User extends Authenticatable implements PasskeyUser
             'claims' => $this->wantsNotification('organizers'),
             // Show run requests waiting 72 hours went with new-event emails before.
             'show_run_requests' => $this->wantsNotification('events'),
+            // Not a review email: an admin asks for it (Chris, Dec 28, 2026).
+            'site_updates' => false,
             default => null,
         };
     }

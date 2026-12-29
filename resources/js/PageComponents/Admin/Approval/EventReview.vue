@@ -536,7 +536,7 @@
                 >
                     <div class="flex items-center justify-center gap-2">
                         <LoadingSpinner v-if="isApprovingFeatured" />
-                        <RiStarFill v-else class="w-5 h-5 text-yellow-500" />
+                        <up-arrow-icon v-else class="w-5 h-5 fill-yellow-500 stroke-yellow-500" />
                         {{ isApprovingFeatured ? 'Approving...' : 'Approve and Feature' }}
                     </div>
                 </button>
@@ -620,6 +620,7 @@ import { summarizeSchedule } from '@/composables/useShowDates';
 import { savedTiers } from '@/composables/useEventTickets';
 import { LMap, LMarker } from "@vue-leaflet/vue-leaflet";
 import MapTiles from '@/GlobalComponents/map-tiles.vue';
+import UpArrowIcon from '@/GlobalComponents/up-arrow-icon.vue';
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import axios from 'axios';
@@ -629,7 +630,6 @@ import {
     RiInstagramLine,
     RiFacebookBoxLine,
     RiPatreonLine,
-    RiStarFill,
 } from '@remixicon/vue';
 import LoadingSpinner from '@/GlobalComponents/loading-spinner.vue';
 import { formatPrice } from '@/composables/useCurrency';

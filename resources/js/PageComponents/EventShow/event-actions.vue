@@ -21,7 +21,7 @@
         </button>
 
         <!-- Admins only: the event's featured rank on What's New
-             (config/featured.php). The star shows the current rank; the
+             (config/featured.php). The arrow shows the current rank; the
              pop-up sets any rank, say 3 to drop it or 5 to restart the clock. -->
         <div v-if="isAdmin" class="relative" data-featured-control>
             <button
@@ -32,7 +32,7 @@
                 class="flex items-center gap-2 text-lg font-medium text-black hover:underline"
                 @click="toggleFeaturedMenu"
             >
-                <component :is="featuredRank > 0 ? RiStarFill : RiStarLine" class="w-8 h-8 md:w-6 md:h-6" :class="featuredRank > 0 && 'text-yellow-500'" />
+                <up-arrow-icon class="w-8 h-8 md:w-6 md:h-6 stroke-[2.7px]" :class="featuredRank > 0 ? 'fill-yellow-500 stroke-yellow-500' : 'fill-none stroke-black'" />
                 <span class="hidden md:inline">{{ featuredRank > 0 ? `Featured ${featuredRank}` : 'Feature' }}</span>
             </button>
 
@@ -109,7 +109,8 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { RiShareBoxLine, RiHeart3Line, RiHeart3Fill, RiCloseLine, RiStarLine, RiStarFill } from '@remixicon/vue';
+import { RiShareBoxLine, RiHeart3Line, RiHeart3Fill, RiCloseLine } from '@remixicon/vue';
+import UpArrowIcon from '@/GlobalComponents/up-arrow-icon.vue';
 import PreferenceToggle from '@/GlobalComponents/preference-toggle.vue';
 import { useFeaturedRank } from '@/composables/useFeaturedRank';
 

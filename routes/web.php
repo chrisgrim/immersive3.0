@@ -78,7 +78,7 @@ Route::view('/privacy', 'privacy')->name('privacy');
 Route::view('/sitemap', 'sitemap')->name('sitemap');
 Route::view('/help', 'help')->name('help');
 
-// What's new on EI: posts are Markdown files in resources/changelog.
+// Site Updates: posts are Markdown files in resources/changelog.
 Route::get('/changelog', [App\Http\Controllers\ChangelogController::class, 'index'])->name('changelog');
 Route::get('/changelog/{slug}', [App\Http\Controllers\ChangelogController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('changelog.show');
 

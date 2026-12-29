@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Account Settings > Notifications: the email switches (User::NOTIFICATION_KEYS).
- * Every switch is opt-out; a never-set one reads as its fallback
+ * Every switch is opt-out except site_updates; a never-set one reads as its fallback
  * (User::wantsNotification). Turning a switch off only stops that email: the
  * in-app feed and inbox are unchanged.
  */

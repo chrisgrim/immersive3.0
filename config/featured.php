@@ -7,7 +7,7 @@ return [
     | Featured events on What's New
     |--------------------------------------------------------------------------
     |
-    | An admin can feature an event (the star on its card, the control on its
+    | An admin can feature an event (the arrow on its card, the control on its
     | page, "Approve and Feature" in the queue). Featuring sets its
     | featured_rank to max_rank; the search listing shows featured events
     | first, highest rank on top, then everything in approval order.

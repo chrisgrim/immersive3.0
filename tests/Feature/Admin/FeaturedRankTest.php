@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Queue;
 
 /**
  * An admin's featured rank on What's New (config/featured.php): set by the
- * star, the event page's pop-up and "Approve and Feature"; dropped one point
+ * arrow, the event page's pop-up and "Approve and Feature"; dropped one point
  * per period by ei:decay-featured; first key of the listing's sort.
  */
 beforeEach(function () {

@@ -1,60 +1,60 @@
 /**
- * Specs for GlobalComponents/featured-star.vue: the admin's star in a card's
+ * Specs for GlobalComponents/featured-arrow.vue: the admin's arrow in a card's
  * top-left corner. Only an admin sees it; a click features at the top rank
  * or unfeatures, optimistically, without following the card's link, and goes
  * back if the request fails.
  */
 import { mount, flushPromises } from '@vue/test-utils';
-import FeaturedStar from '@/GlobalComponents/featured-star.vue';
+import FeaturedArrow from '@/GlobalComponents/featured-arrow.vue';
 
 function admin() {
     window.Laravel.user = { id: 7, name: 'Noah', isAdmin: true, isModerator: true };
 }
 
-function star(event = {}, props = {}) {
-    return mount(FeaturedStar, {
+function arrow(event = {}, props = {}) {
+    return mount(FeaturedArrow, {
         props: { event: { slug: 'sleep-no-more', status: 'p', featured_rank: 0, ...event }, ...props },
     });
 }
 
-test('a card that is not published has no star, even for an admin', () => {
+test('a card that is not published has no arrow, even for an admin', () => {
     admin();
 
-    expect(star({ status: 'r' }).find('button').exists()).toBe(false);
-    expect(star({ status: 'e', featured_rank: 5 }).find('button').exists()).toBe(false);
-    expect(star({ status: undefined }).find('button').exists()).toBe(false);
-    expect(star({ status: 'p' }).find('button').exists()).toBe(true);
+    expect(arrow({ status: 'r' }).find('button').exists()).toBe(false);
+    expect(arrow({ status: 'e', featured_rank: 5 }).find('button').exists()).toBe(false);
+    expect(arrow({ status: undefined }).find('button').exists()).toBe(false);
+    expect(arrow({ status: 'p' }).find('button').exists()).toBe(true);
 });
 
 test('renders nothing for a visitor, a user or a moderator', () => {
     window.Laravel.user = null;
-    expect(star().find('button').exists()).toBe(false);
+    expect(arrow().find('button').exists()).toBe(false);
 
     window.Laravel.user = { id: 1, isAdmin: false };
-    expect(star().find('button').exists()).toBe(false);
+    expect(arrow().find('button').exists()).toBe(false);
 
     window.Laravel.user = { id: 2, isAdmin: false, isModerator: true };
-    expect(star().find('button').exists()).toBe(false);
+    expect(arrow().find('button').exists()).toBe(false);
 });
 
-test('an admin sees an empty star on an unfeatured event and a filled one on a featured event', () => {
+test('an admin sees an empty arrow on an unfeatured event and a filled one on a featured event', () => {
     admin();
 
-    expect(star().find('button').attributes('aria-pressed')).toBe('false');
-    expect(star({ featured_rank: 3 }).find('button').attributes('aria-pressed')).toBe('true');
+    expect(arrow().find('button').attributes('aria-pressed')).toBe('false');
+    expect(arrow({ featured_rank: 3 }).find('button').attributes('aria-pressed')).toBe('true');
 });
 
 test('the admin can come from the user prop as well as window.Laravel', () => {
     window.Laravel.user = null;
 
-    expect(star({}, { user: { id: 7, isAdmin: true } }).find('button').exists()).toBe(true);
+    expect(arrow({}, { user: { id: 7, isAdmin: true } }).find('button').exists()).toBe(true);
 });
 
 test('clicking an unfeatured event features it at the top rank from window.Laravel', async () => {
     admin();
     window.Laravel.featured = { maxRank: 4, decayDays: 2 };
     window.axios.patch.mockResolvedValueOnce({ data: { featured_rank: 4 } });
-    const wrapper = star();
+    const wrapper = arrow();
 
     await wrapper.find('button').trigger('click');
 
@@ -70,7 +70,7 @@ test('without window.Laravel.featured the top rank is 5', async () => {
     admin();
     delete window.Laravel.featured;
     window.axios.patch.mockResolvedValueOnce({ data: { featured_rank: 5 } });
-    const wrapper = star();
+    const wrapper = arrow();
 
     await wrapper.find('button').trigger('click');
     await flushPromises();
@@ -81,7 +81,7 @@ test('without window.Laravel.featured the top rank is 5', async () => {
 test('clicking a featured event, at any rank, unfeatures it', async () => {
     admin();
     window.axios.patch.mockResolvedValueOnce({ data: { featured_rank: 0 } });
-    const wrapper = star({ featured_rank: 2 });
+    const wrapper = arrow({ featured_rank: 2 });
 
     await wrapper.find('button').trigger('click');
     await flushPromises();
@@ -90,11 +90,11 @@ test('clicking a featured event, at any rank, unfeatures it', async () => {
     expect(wrapper.find('button').attributes('aria-pressed')).toBe('false');
 });
 
-test('a failed request puts the star back', async () => {
+test('a failed request puts the arrow back', async () => {
     admin();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     window.axios.patch.mockRejectedValueOnce({ response: { status: 403 } });
-    const wrapper = star();
+    const wrapper = arrow();
 
     await wrapper.find('button').trigger('click');
     await flushPromises();
@@ -103,11 +103,11 @@ test('a failed request puts the star back', async () => {
     expect(wrapper.emitted('change')).toBeUndefined();
 });
 
-test('the click stays on the star: the card link behind it is not followed', async () => {
+test('the click stays on the arrow: the card link behind it is not followed', async () => {
     admin();
     const wrapper = mount({
-        components: { FeaturedStar },
-        template: '<a href="/events/x" class="relative block"><featured-star :event="{ slug: \'x\', status: \'p\', featured_rank: 0 }" /></a>',
+        components: { FeaturedArrow },
+        template: '<a href="/events/x" class="relative block"><featured-arrow :event="{ slug: \'x\', status: \'p\', featured_rank: 0 }" /></a>',
     });
     const outer = vi.fn();
     wrapper.element.addEventListener('click', outer);
@@ -120,9 +120,9 @@ test('the click stays on the star: the card link behind it is not followed', asy
     expect(outer).not.toHaveBeenCalled();
 });
 
-test('a fresh page of cards updates the star, but not mid-request', async () => {
+test('a fresh page of cards updates the arrow, but not mid-request', async () => {
     admin();
-    const wrapper = star({ featured_rank: 0 });
+    const wrapper = arrow({ featured_rank: 0 });
 
     await wrapper.setProps({ event: { slug: 'sleep-no-more', status: 'p', featured_rank: 5 } });
     expect(wrapper.find('button').attributes('aria-pressed')).toBe('true');

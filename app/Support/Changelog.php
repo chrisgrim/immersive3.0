@@ -7,7 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * The changelog: what's new on Everything Immersive, one Markdown file per
+ * Site Updates (/changelog): what changed on Everything Immersive, one Markdown file per
  * post in resources/changelog, named YYYY-MM-DD-the-slug.md. Posts are added
  * by hand (asked of Claude) and go live with a deploy; there is no editor.
  *

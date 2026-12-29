@@ -40,8 +40,9 @@ describe('Account Settings notifications', () => {
     });
 
     it('admins see the review emails', async () => {
-        const wrapper = await mountLoaded({ ...memberSettings, events: true, organizers: false, claims: false });
+        const wrapper = await mountLoaded({ ...memberSettings, events: true, organizers: false, claims: false, site_updates: false });
         expect(wrapper.find('[data-notification-section="admin"]').text()).toContain('New events to review');
+        expect(switchFor(wrapper, 'site_updates').attributes('aria-checked')).toBe('false');
         expect(switchFor(wrapper, 'organizers').attributes('aria-checked')).toBe('false');
     });
 

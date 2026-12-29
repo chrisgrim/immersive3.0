@@ -84,6 +84,12 @@ class ScheduleServiceProvider extends ServiceProvider
                 ->withoutOverlapping()
                 ->appendOutputTo(storage_path('logs/featured-decay.log'));
 
+            // A new Site Updates post arrives with a deploy; within the hour a
+            // copy goes to the admins who turned that email on.
+            $schedule->command('ei:email-site-updates')
+                ->hourlyAt(40)
+                ->withoutOverlapping();
+
             // Drafts made by "New event" and never filled in at all, after 3 days.
             // Every removed id goes to the log.
             $schedule->command('ei:prune-blank-drafts')

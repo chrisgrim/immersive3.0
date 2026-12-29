@@ -74,7 +74,7 @@ class EventPolicy
     }
 
     /**
-     * Set an event's featured rank on What's New (the star, the event page's
+     * Set an event's featured rank on What's New (the up arrow, the event page's
      * pop-up, Approve and Feature). Admins only: curation is the publisher's
      * call, not a moderator's. Credential-aware through isAdmin(), so an
      * assistant token needs moderator powers too.
