@@ -63,6 +63,16 @@ class User extends Authenticatable implements PasskeyUser
     ];
 
     /**
+     * Accounts made by login code or social sign-in have no password.
+     * Laravel compares this against the remember-me cookie as a string, and a
+     * null there is a 500 on every page until the visitor clears their cookies.
+     */
+    public function getAuthPassword(): string
+    {
+        return (string) $this->password;
+    }
+
+    /**
      * The accessors to append to the model's array form.
      *
      * @var array

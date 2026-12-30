@@ -102,13 +102,15 @@ class SocialAuthController extends Controller
         try {
             // Apple posts its callback cross-site (form_post response_mode), so our SameSite=lax
             // session cookie isn't sent with it — the usual session-stored OAuth `state` can't
-            // bind the flow (and the provider's own check derives `state` from the signed
-            // id_token, which is self-confirming). We defend the callback two ways:
+            // bind the flow. We defend the callback three ways:
             //   1. a single-use server-side cache marker  -> blocks replay + states we never issued
             //   2. a SameSite=None binding cookie         -> binds the state to THIS browser, so an
             //      attacker who mints a valid state in their own browser can't replay it through a
             //      victim (login-CSRF). SameSite=None+Secure is required for the cookie to survive
             //      Apple's cross-site POST.
+            //   3. the provider's nonce (cookieNonce)     -> Apple signs it into the id_token and the
+            //      callback checks it against its own encrypted SameSite=None cookie. The provider
+            //      throws on any stateless callback without one, so both ends must call it.
             $state = Str::random(40);
             Cache::put('apple_oauth_state:'.$state, true, now()->addMinutes(self::APPLE_STATE_TTL_MINUTES));
 
@@ -126,6 +128,7 @@ class SocialAuthController extends Controller
 
             return Socialite::driver('apple')
                 ->stateless()
+                ->cookieNonce()
                 ->scopes(['name', 'email'])
                 ->with(['state' => $state])
                 ->redirect()
@@ -165,7 +168,7 @@ class SocialAuthController extends Controller
                     ->withErrors(['error' => 'Your Apple sign-in could not be verified. Please try again.']);
             }
 
-            $appleUser = Socialite::driver('apple')->stateless()->user();
+            $appleUser = Socialite::driver('apple')->stateless()->cookieNonce()->user();
 
             // H-S4: Apple only releases an email once they've verified it, but
             // the JWT carries an `email_verified` claim — historically as a

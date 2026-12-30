@@ -53,4 +53,22 @@ return [
 
     'authorization_server' => null,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Allowed Origins
+    |--------------------------------------------------------------------------
+    |
+    | A request to /mcp that carries an Origin header is refused unless it is
+    | this site, a loopback address or one of these. Only browsers have to send
+    | one; the assistants' own sites are listed so a call from them is never
+    | turned away.
+    |
+    */
+
+    'allowed_origins' => [
+        'https://claude.ai',
+        'https://claude.com',
+        'https://chatgpt.com',
+    ],
+
 ];

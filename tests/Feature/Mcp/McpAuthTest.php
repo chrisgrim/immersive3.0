@@ -114,3 +114,12 @@ test('a refused bearer token is a 401 in the audit table, not an error in Sentry
     mcpCall($this, 'not-a-jwt')->assertStatus(401);
     expect(\App\Models\McpToolCall::query()->where('status', 401)->whereNull('user_id')->exists())->toBeTrue();
 });
+
+test('a call from an assistant\'s own site is let in, and one from any other site is refused', function () {
+    $token = mcpToken(User::factory()->create());
+    $call = fn (string $origin) => $this->withToken($token)->postJson('/mcp', mcpInitializePayload(), ['Origin' => $origin]);
+
+    $call('https://claude.ai')->assertOk();
+    $call('https://chatgpt.com')->assertOk();
+    $call('https://evil.example')->assertForbidden();
+});

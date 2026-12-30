@@ -347,7 +347,7 @@ function seedAppleState(string $state = 'apple-test-state'): string
 }
 
 test('apple redirect issues a redirect response and sets the binding cookie', function () {
-    Socialite::shouldReceive('driver->stateless->scopes->with->redirect')
+    Socialite::shouldReceive('driver->stateless->cookieNonce->scopes->with->redirect')
         ->andReturn(redirect('https://appleid.apple.com/auth/authorize'));
 
     $this->get('/auth/apple')
@@ -357,7 +357,7 @@ test('apple redirect issues a redirect response and sets the binding cookie', fu
 
 test('apple callback creates a new user with general defaults and logs them in', function () {
     $state = seedAppleState();
-    Socialite::shouldReceive('driver->stateless->user')
+    Socialite::shouldReceive('driver->stateless->cookieNonce->user')
         ->andReturn(fakeSocialiteUser([
             'id' => 'apple-001',
             'name' => 'Tim Appleseed',
@@ -381,7 +381,7 @@ test('apple callback creates a new user with general defaults and logs them in',
 
 test('apple callback accepts the historical string "true" email_verified claim', function () {
     $state = seedAppleState();
-    Socialite::shouldReceive('driver->stateless->user')
+    Socialite::shouldReceive('driver->stateless->cookieNonce->user')
         ->andReturn(fakeSocialiteUser([
             'email' => 'stringclaim@example.com',
             'raw' => ['email_verified' => 'true'],
@@ -396,7 +396,7 @@ test('apple callback accepts the historical string "true" email_verified claim',
 
 test('apple callback rejects an unverified apple email', function () {
     $state = seedAppleState();
-    Socialite::shouldReceive('driver->stateless->user')
+    Socialite::shouldReceive('driver->stateless->cookieNonce->user')
         ->andReturn(fakeSocialiteUser([
             'email' => 'unverified-apple@example.com',
             'raw' => ['email_verified' => false],
@@ -419,7 +419,7 @@ test('apple callback links an existing user and logs them in', function () {
     ]);
 
     $state = seedAppleState();
-    Socialite::shouldReceive('driver->stateless->user')
+    Socialite::shouldReceive('driver->stateless->cookieNonce->user')
         ->andReturn(fakeSocialiteUser([
             'id' => 'apple-link-1',
             'email' => 'existing-apple@example.com',
@@ -487,7 +487,7 @@ test('apple callback rejects a binding cookie that does not match the state', fu
 
 test('apple callback state is single-use and cannot be replayed', function () {
     $state = seedAppleState('replay-state');
-    Socialite::shouldReceive('driver->stateless->user')
+    Socialite::shouldReceive('driver->stateless->cookieNonce->user')
         ->andReturn(fakeSocialiteUser([
             'id' => 'apple-replay',
             'email' => 'replay@example.com',
@@ -507,4 +507,69 @@ test('apple callback state is single-use and cannot be replayed', function () {
         ->assertRedirect(route('login'))
         ->assertSessionHasErrors('error');
     expect(auth()->check())->toBeFalse();
+});
+
+/**
+ * Run the whole Apple sign-in through the real provider package, faking only
+ * Apple's two HTTP answers: its public keys and the code exchange. $nonce sees
+ * the nonce the redirect sent and returns the one Apple signs into the token.
+ */
+function appleRoundTrip(?Closure $nonce = null): \Illuminate\Testing\TestResponse
+{
+    config()->set('services.apple', [
+        'client_id' => 'com.example.ei',
+        'client_secret' => 'secret',
+        'redirect' => 'https://ei.test/auth/apple/callback',
+    ]);
+
+    $redirect = test()->get('/auth/apple');
+    parse_str(parse_url($redirect->headers->get('Location'), PHP_URL_QUERY), $sent);
+
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+    $rsa = openssl_pkey_get_details($key)['rsa'];
+    $b64 = fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    cache()->put('socialite:Apple-JWKSet', ['keys' => [[
+        'kty' => 'RSA', 'kid' => 'test', 'use' => 'sig', 'alg' => 'RS256', 'n' => $b64($rsa['n']), 'e' => $b64($rsa['e']),
+    ]]], 300);
+
+    $token = \Firebase\JWT\JWT::encode([
+        'iss' => 'https://appleid.apple.com',
+        'aud' => 'com.example.ei',
+        'iat' => time(),
+        'exp' => time() + 600,
+        'sub' => 'apple-real-1',
+        'email' => 'real-apple@example.com',
+        'email_verified' => true,
+        'nonce' => $nonce ? $nonce($sent['nonce']) : $sent['nonce'],
+    ], $key, 'RS256', 'test');
+
+    // The manager keeps the driver it built, holding the first request; each real request builds its own.
+    app()->rebinding('request', function () use ($token) {
+        Socialite::forgetDrivers();
+        Socialite::driver('apple')->setHttpClient(new \GuzzleHttp\Client(['handler' => new \GuzzleHttp\Handler\MockHandler([
+            new \GuzzleHttp\Psr7\Response(200, [], json_encode(['access_token' => 'a', 'expires_in' => 3600, 'id_token' => $token])),
+        ])]));
+    });
+
+    // Only the two SameSite=None cookies ride Apple's cross-site POST; the session does not.
+    test()->flushSession();
+    foreach (['apple_oauth_state', 'socialite_apple_nonce'] as $name) {
+        test()->withCookie($name, $redirect->getCookie($name)->getValue());
+    }
+
+    return test()->post('/auth/apple/callback', ['state' => $sent['state'], 'code' => 'abc']);
+}
+
+test('apple sign-in works end to end through the real provider', function () {
+    appleRoundTrip()->assertRedirect('/')->assertSessionHasNoErrors();
+
+    $this->assertAuthenticatedAs(User::where('email', 'real-apple@example.com')->firstOrFail());
+});
+
+test('apple sign-in refuses a token signed for another login attempt', function () {
+    appleRoundTrip(fn (string $nonce) => 'someone-elses-nonce')
+        ->assertRedirect(route('login'))
+        ->assertSessionHasErrors('error');
+
+    expect(auth()->check())->toBeFalse()->and(User::count())->toBe(0);
 });
