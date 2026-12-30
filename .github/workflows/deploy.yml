@@ -6,6 +6,11 @@ name: Deploy
 on:
   workflow_dispatch:
 
+# One deploy at a time: a second one waits for the first to finish.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -128,7 +133,24 @@ jobs:
             # Ensure storage symlink exists. Allowed to fail (already exists is fine).
             php artisan storage:link 2>/dev/null || true
 
+            # When packages changed, install them beside the live vendor, then
+            # trade the two folders in one step (renameat2 with RENAME_EXCHANGE;
+            # this server's mv is too old for --exchange). Installing in place
+            # takes the site down while it runs, and two renames leave a moment
+            # with no vendor at all. The reload empties opcache: old and new
+            # packages together can fill it, and with the JIT on PHP then
+            # crashed on every request until restarted (rehearsed 2026-12-30).
+            # The install after it finds nothing to change and runs package
+            # discovery.
+            if ! cmp -s composer.lock vendor/deployed.lock; then
+              rm -rf vendor-next
+              COMPOSER_VENDOR_DIR=vendor-next composer install --no-dev --optimize-autoloader --no-interaction --no-scripts
+              python3 -c 'import ctypes, sys; sys.exit(ctypes.CDLL(None).renameat2(-100, b"vendor-next", -100, b"vendor", 2) != 0)'
+              systemctl reload php8.4-fpm
+            fi
             composer install --no-dev --optimize-autoloader --no-interaction
+            cp composer.lock vendor/deployed.lock
+            rm -rf vendor-next
             php artisan migrate --force
             # OAuth for the MCP server: generate the signing keys if this environment
             # has none yet, and make sure the personal-access client exists.
