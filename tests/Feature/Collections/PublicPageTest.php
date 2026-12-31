@@ -53,6 +53,61 @@ test('the page carries the name, the core info, this edition\'s dates and each s
         ->assertSee('"@type": "Festival"', false);
 });
 
+/** The page's event block for Google, or null when it has none. */
+function festivalSchema($test): ?array
+{
+    $html = $test->get('/festival/kick-and-push')->assertOk()->getContent();
+
+    return preg_match('/<script type="application\/ld\+json">(.*?)<\/script>/s', $html, $found)
+        ? json_decode($found[1], true, 512, JSON_THROW_ON_ERROR)
+        : null;
+}
+
+test('Google is told where the festival is: its shows\' city once, or every city when there are several', function () {
+    [, $edition] = festivalWithEdition();
+    $newYork = ['region' => 'NY', 'country' => 'US'];
+    showIn($edition, 'Night Walk')->location->update($newYork);
+    showIn($edition, 'River Play', [], 2)->location->update($newYork);
+
+    expect(festivalSchema($this))
+        ->toMatchArray(['@type' => 'Festival', 'startDate' => '2027-08-06', 'location' => ['@type' => 'Place', 'name' => 'Kingston, NY', 'address' => 'Kingston, NY']]);
+
+    showIn($edition, 'Far Show', [], 3)->location->update(['city' => 'Albany'] + $newYork);
+
+    expect(festivalSchema($this)['location'])->toBe([
+        ['@type' => 'Place', 'name' => 'Kingston, NY', 'address' => 'Kingston, NY'],
+        ['@type' => 'Place', 'name' => 'Albany, NY', 'address' => 'Albany, NY'],
+    ]);
+});
+
+test('an online show gives a festival no place: only its in-person shows do', function () {
+    [, $edition] = festivalWithEdition();
+    showIn($edition, 'Stream', ['hasLocation' => false]);
+    expect(festivalSchema($this))->toBeNull();
+
+    // In person, but nobody said where: still no place, and not an online festival.
+    $walk = showIn($edition, 'Night Walk', [], 2);
+    $walk->location->update(['city' => null, 'region' => null, 'country' => null, 'country_long' => null]);
+    expect(festivalSchema($this))->toBeNull();
+
+    $walk->location->update(['city' => 'Kingston', 'region' => 'NY', 'country' => 'US']);
+    expect(festivalSchema($this)['location'])->toBe(['@type' => 'Place', 'name' => 'Kingston, NY', 'address' => 'Kingston, NY']);
+});
+
+test('with no place or no start date to give, the page has no event block for Google to refuse', function () {
+    [$festival, $edition] = festivalWithEdition();
+    // Next year is announced and leads, with no show in it yet; last year's keeps the page public.
+    $next = $festival->editions()->create(['name' => '2028', 'starts_on' => '2028-08-04', 'ends_on' => '2028-08-13']);
+    showIn($edition, 'Night Walk');
+    $festival->update(['current_edition_id' => $next->id]);
+    expect(festivalSchema($this))->toBeNull();
+
+    $festival->update(['current_edition_id' => $edition->id]);
+    expect(festivalSchema($this))->not->toBeNull();
+    $edition->update(['starts_on' => null, 'ends_on' => null]);
+    expect(festivalSchema($this))->toBeNull();
+});
+
 test('a show tile carries the picture, the name and the tagline only: no place, dates or presenter', function () {
     [$festival, $edition] = festivalWithEdition();
     $show = showIn($edition, 'Night Walk', ['largeImagePath' => 'event-images/night-walk.webp']);

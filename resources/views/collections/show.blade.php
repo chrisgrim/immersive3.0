@@ -35,6 +35,12 @@
                 'url' => url($run['presenter']->publicPath()),
             ] : null,
         ]))->values();
+    // Where the festival is: each city its in-person shows are in, once.
+    // Google refuses a festival with no start date or no real place (it does
+    // not take online ones), so without both it gets no event block.
+    $places = collect($current['shows'] ?? [])->filter(fn ($run) => ($run['in_person'] ?? true) && $run['place'])->pluck('place')->unique()->values()
+        ->map(fn ($place) => ['@type' => 'Place', 'name' => $place, 'address' => $place]);
+    $festivalLocation = $places->count() > 1 ? $places : $places->first();
 @endphp
 
 @section('meta')
@@ -58,7 +64,7 @@
     @endif
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="{{ $collection->name }}" />
-    @if(! $preview)
+    @if(! $preview && ($lists || ($festivalLocation && $current['start'])))
     <script type="application/ld+json">
     @if($lists)
     {
@@ -86,10 +92,9 @@
         @if($image)
         "image": @json($image),
         @endif
-        @if($current && $current['start'])
         "startDate": @json($current['start']),
-        @endif
-        @if($current && $current['end'])
+        "location": @json($festivalLocation),
+        @if($current['end'])
         "endDate": @json($current['end']),
         @endif
         @if($subEvents->isNotEmpty())
