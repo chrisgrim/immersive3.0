@@ -26,6 +26,7 @@ use App\Models\Events\ShowChangeLog;
 use App\Models\Events\Ticket;
 use App\Scopes\LatestPublishedFirstScope;
 use App\Services\ImageHandler;
+use App\Support\Currency;
 use App\Support\Projects\InstanceAddress;
 use App\Support\ShowHistory;
 use App\Support\Slug;
@@ -689,7 +690,7 @@ class Event extends Model
             // dynamically mapped, and only this shape is detected as a date
             // ("Y-m-d H:i:s" became text, and the migration then failed).
             'closing_at' => $this->closingAt()?->format('Y-m-d\TH:i:s\Z'),
-            'priceranges' => $this->pricerangesSelect,
+            'priceranges' => $this->usdPrices()->map(fn ($usd) => ['price' => $usd])->all(),
             'genres' => $this->genreSelect,
             'remote_location_ids' => $this->remotelocations->pluck('id')->toArray(),
             'priority' => 5,
@@ -702,7 +703,7 @@ class Event extends Model
      * on the whole batch before building documents, which loadMissing()s
      * whatever this returns, for BOTH a bulk scout:import and an ordinary
      * single-model save-triggered sync. Without this, every relation this
-     * method reads (location, pricerangesSelect, genreSelect, remotelocations)
+     * method reads (location, tickets, genreSelect, remotelocations)
      * was a separate per-model lazy-load query — a real N+1 on a full
      * reindex. showsSelect is deliberately NOT here: it gets its own
      * explicit load() above on every call, not a loadMissing() that would
@@ -711,7 +712,7 @@ class Event extends Model
      */
     public function searchableWith()
     {
-        return ['location', 'pricerangesSelect', 'genreSelect', 'remotelocations'];
+        return ['location', 'tickets', 'genreSelect', 'remotelocations'];
     }
 
     /**
@@ -839,9 +840,8 @@ class Event extends Model
      * (the lazy-load path) doesn't need it, since there's only one parent
      * in scope and the WHERE clause alone already scopes correctly — which
      * is why this went unnoticed: nothing eager-loaded this relation before
-     * searchableWith() below started doing so. Same reasoning applies to
-     * pricerangesSelect(); genreSelect() (belongsToMany) doesn't have this
-     * problem — Laravel always appends the pivot's own linking columns
+     * searchableWith() below started doing so. genreSelect()
+     * (belongsToMany) doesn't have this problem — Laravel always appends the pivot's own linking columns
      * regardless of an explicit select().
      */
     public function showsSelect()
@@ -854,9 +854,19 @@ class Event extends Model
         return $this->belongsToMany(Genre::class)->select('genre_id');
     }
 
-    public function pricerangesSelect()
+    /**
+     * The event's ticket prices in rough whole US dollars: what the search
+     * price filter compares. A bare number in the listing's own currency,
+     * read as dollars, made one 720,000 won ticket (~$500) run the filter to
+     * $720,000. Whole because the index field is an integer, and rounded up
+     * because it would otherwise cut a 100 yen ticket down to "free". Only
+     * free and pay-what-you-can (stored as 0.01) are 0.
+     */
+    public function usdPrices(): \Illuminate\Support\Collection
     {
-        return $this->hasMany(PriceRange::class)->select('price', 'event_id');
+        return $this->tickets->map(fn ($ticket) => $ticket->ticket_price <= 0.01
+            ? 0
+            : (int) ceil(Currency::toUsd($ticket->ticket_price, $ticket->currency)))->values();
     }
 
     /**
@@ -1458,20 +1468,15 @@ class Event extends Model
     }
 
     /**
-     * Finds all the current live events
-     *
-     * @return a collection of the live events with priceranges attached
+     * The dearest price across the current live events, in rough US dollars.
      */
     public static function getMostExpensive()
     {
         return Event::where('status', 'p')
-            ->with('priceranges')
+            ->with('tickets')
             ->stillRunning()
             ->get()
-            ->map(function ($event) {
-                return $event->priceranges->pluck('price');
-            })
-            ->flatten()
+            ->flatMap(fn ($event) => $event->usdPrices())
             ->max();
     }
 

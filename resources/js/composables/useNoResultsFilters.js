@@ -1,3 +1,4 @@
+import { isPriceLimit, priceParam } from '@/composables/priceFilter';
 import { computed } from 'vue';
 import SearchStore from '@/Stores/SearchStore.vue';
 
@@ -44,7 +45,7 @@ export function useNoResultsFilters() {
             }
             return new Set(values.map((v) => v.trim()).filter(Boolean)).size;
         };
-        const priced = Number(params.get('price0')) > 0 || params.has('price1');
+        const priced = priceParam(params.get('price0')) > 0 || isPriceLimit(priceParam(params.get('price1')));
         // The server only narrows by dates when it has both ends.
         const dated = Boolean(params.get('start')) && Boolean(params.get('end'));
         return picked('category') + picked('tag') + (priced ? 1 : 0) + (dated ? 1 : 0);

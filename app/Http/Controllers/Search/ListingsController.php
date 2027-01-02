@@ -98,6 +98,8 @@ class ListingsController extends Controller
 
     private function buildCriteria(Request $request): array
     {
+        [$priceMin, $priceMax] = EventSearchFilterBuilder::priceLimits($this->price($request->price0), $this->price($request->price1));
+
         return [
             'searchType' => $request->searchType,
             ...$this->coordinates($request),
@@ -109,8 +111,8 @@ class ListingsController extends Controller
             'categoryIds' => $this->resolveIds($request->category, Category::class),
             'tagIds' => $this->resolveIds($request->tag, Genre::class),
             'remoteLocationId' => $this->resolveRemoteLocationId($request),
-            'priceMin' => $this->price($request->price0),
-            'priceMax' => $this->price($request->price1),
+            'priceMin' => $priceMin,
+            'priceMax' => $priceMax,
             ...$this->dates($request),
         ];
     }
@@ -121,7 +123,7 @@ class ListingsController extends Controller
      */
     private function price($value): ?float
     {
-        if ($value === null || is_array($value)) {
+        if (! is_numeric($value)) {
             return null;
         }
 
@@ -384,14 +386,19 @@ class ListingsController extends Controller
         return $this->applyNonPriceFilters($query, $searchFilters, $locationFilters, $boundaryFilter, $request, $applyGeoFilter);
     }
 
-    /** The price slider's ceiling: the dearest ticket across the results, price filter excluded. */
+    /**
+     * The price slider's ceiling in US dollars: the dearest ticket across the
+     * results, price filter excluded, and never past PRICE_TOP.
+     */
     private function maxPriceFor(array $searchFilters, array $locationFilters, $boundaryFilter, Request $request, bool $applyGeoFilter): float
     {
-        return SearchGuard::run(fn () => (float) (Event::searchQuery($this->maxPriceQuery($searchFilters, $locationFilters, $boundaryFilter, $request, $applyGeoFilter))
+        $dearest = SearchGuard::run(fn () => (float) (Event::searchQuery($this->maxPriceQuery($searchFilters, $locationFilters, $boundaryFilter, $request, $applyGeoFilter))
             ->aggregate('max_price', ['max' => ['field' => 'priceranges.price']])
             ->execute()
             ->aggregations()
             ->get('max_price')['value'] ?? 0), 0.0);
+
+        return min($dearest, EventSearchFilterBuilder::PRICE_TOP);
     }
 
     /**

@@ -169,6 +169,7 @@ import axios from 'axios';
 import RecentSearchesList from './recent-searches-list.vue';
 import SearchStore from '@/Stores/SearchStore.vue';
 import { saveSearch } from '@/composables/useSavedSearches';
+import { savedPrice } from '@/composables/priceFilter';
 
 const props = defineProps({
     initialStartDate: String,
@@ -331,7 +332,7 @@ const handleSearch = async () => {
         end: searchData.dates.end,
         categories: filters.categories,
         tags: filters.tags,
-        price: filters.price
+        price: savedPrice(filters)
     });
 
     emit('search', searchData);

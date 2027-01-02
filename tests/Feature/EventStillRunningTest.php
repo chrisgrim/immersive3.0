@@ -104,7 +104,7 @@ test('every event search filters to published events, and still lets organizer d
 });
 
 test('the price slider still counts a Los Angeles run on its last evening', function () {
-    endingEvent('America/Los_Angeles')->priceranges()->create(['price' => 80]);
+    endingEvent('America/Los_Angeles')->tickets()->create(['name' => 'Tier 80', 'ticket_price' => 80, 'currency' => 'USD', 'description' => '']);
     Carbon::setTestNow('2026-12-01 04:00:00'); // 8pm in LA on Nov 30
 
     expect(Event::getMostExpensive())->toEqual(80);

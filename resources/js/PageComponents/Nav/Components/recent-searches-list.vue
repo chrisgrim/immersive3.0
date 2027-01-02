@@ -52,6 +52,7 @@ import axios from 'axios';
 // Not moment-timezone: this list is inside the nav, so whatever it imports
 // loads on every page, and moment (with its whole zone database) cost ~58 KB
 // gzipped for one "3 days ago". fromNow is a port of moment's own wording.
+import { isPriceLimit } from '@/composables/priceFilter';
 import { fromNow } from '@/composables/relativeTime';
 import { RiHistoryLine, RiPushpinFill, RiPushpinLine } from '@remixicon/vue';
 import { pinGuestSearchAfterLogin } from '@/composables/useSavedSearches';
@@ -98,8 +99,11 @@ const summaryFor = (search) => {
     if (criteria.tags?.length) {
         parts.push(`${criteria.tags.length} ${criteria.tags.length === 1 ? 'tag' : 'tags'}`);
     }
-    const [minPrice, maxPrice] = criteria.price || [];
-    if (minPrice > 0 && maxPrice) {
+    const [minPrice, savedMax] = criteria.price || [];
+    const maxPrice = isPriceLimit(savedMax) ? savedMax : null;
+    if (maxPrice === 0) {
+        parts.push('Free');
+    } else if (minPrice > 0 && maxPrice) {
         parts.push(`$${minPrice}-$${maxPrice}`);
     } else if (maxPrice) {
         parts.push(`Up to $${maxPrice}`);

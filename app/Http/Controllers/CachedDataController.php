@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Search\EventSearchFilterBuilder;
 use App\Models\Category;
 use App\Models\Event;
 use App\Models\Genre;
@@ -64,9 +65,9 @@ class CachedDataController extends Controller
             // (unlike the first, computing request) round-trips through
             // whatever the active store actually is, and at least one of
             // those (Redis) returns cached ints back as strings.
-            'maxPrice' => (int) Cache::remember('max-price', now()->addHour(), function () {
+            'maxPrice' => min(EventSearchFilterBuilder::PRICE_TOP, (int) Cache::remember('max-price', now()->addHour(), function () {
                 return (int) ceil(Event::getMostExpensive() ?? 0);
-            }),
+            })),
         ]);
     }
 }

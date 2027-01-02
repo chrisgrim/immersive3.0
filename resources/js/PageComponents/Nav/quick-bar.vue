@@ -115,6 +115,7 @@
 </template>
 
 <script setup>
+import { isPriceLimit, priceParam } from '@/composables/priceFilter'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import CategoriesModal from './Components/categories.vue'
 import TagsModal from './Components/tags.vue'
@@ -179,10 +180,10 @@ onMounted(() => {
     if (searchType.value === 'allEvents' || searchType.value === 'inPerson') {
         const params = new URLSearchParams(window.location.search)
         
-        if (params.has('price0') && params.has('price1')) {
+        if (params.has('price0') && isPriceLimit(priceParam(params.get('price1')))) {
             priceRange.value = [
-                parseInt(params.get('price0')),
-                parseInt(params.get('price1'))
+                priceParam(params.get('price0')) || 0,
+                priceParam(params.get('price1'))
             ]
         }
     }

@@ -176,6 +176,7 @@ import SearchStore from '@/Stores/SearchStore.vue';
 import SearchFilterButton from './search-filter-button.vue';
 import RecentSearchesList from './recent-searches-list.vue';
 import { saveSearch } from '@/composables/useSavedSearches';
+import { savedPrice } from '@/composables/priceFilter';
 import { parseSearchDate } from '@/composables/useSavedSearchDateRange';
 import { PLACE_FIELDS, PLACE_TYPES, keepPrediction, placeArea, areaFromParams, savedBoxCriteria, setAreaParams } from '@/composables/placeArea.js';
 
@@ -798,7 +799,7 @@ const handleSearch = async () => {
             end: searchData.dates.end,
             categories: filtersState.value.categories,
             tags: filtersState.value.tags,
-            price: filtersState.value.price
+            price: savedPrice(filtersState.value)
         });
     }
 

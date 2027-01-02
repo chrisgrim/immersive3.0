@@ -187,6 +187,7 @@ import Filters from './Components/filters-mobile.vue';
 import SearchStore from '@/Stores/SearchStore.vue';
 import MapStore from '@/Stores/MapStore.vue';
 import { saveSearch } from '@/composables/useSavedSearches';
+import { savedPrice } from '@/composables/priceFilter';
 import { savedBoxCriteria, setAreaParams } from '@/composables/placeArea.js';
 
 
@@ -490,7 +491,7 @@ const handleSearch = async () => {
             end: state.value.dates.end,
             categories: state.value.filters.categories,
             tags: state.value.filters.tags,
-            price: state.value.filters.price,
+            price: savedPrice(state.value.filters),
         });
     }
 

@@ -404,14 +404,13 @@ test('buildSearchFilters defaults the lower bound to 0 when only price1 is prese
     expect($built['range']['priceranges.price']['lte'])->toBe(30.0);
 });
 
-test('buildSearchFilters casts non-numeric price1 to 0.0 via (float) cast', function () {
-    // note: (float) 'NaN' === 0.0 in PHP, so an upper bound of 0 is added. The
-    // helper does no validation on price values; this documents current behavior.
+test('buildSearchFilters reads a price1 that is not a number as no limit, like the page does', function () {
+    // (float) 'NaN' is 0.0 in PHP, which used to make this a free-only search.
     $result = callBuilder('buildSearchFilters', ['price0' => '5', 'price1' => 'NaN']);
 
     $built = $result['prices']->buildQuery();
     expect($built['range']['priceranges.price']['gte'])->toBe(5.0);
-    expect($built['range']['priceranges.price']['lte'])->toBe(0.0);
+    expect($built['range']['priceranges.price'])->not->toHaveKey('lte');
 });
 
 // ============================================================

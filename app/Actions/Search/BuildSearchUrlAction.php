@@ -77,12 +77,13 @@ class BuildSearchUrlAction
             $params['tag'] = implode(',', $criteria['tags']);
         }
 
-        if (! empty($criteria['price'][0])) {
-            $params['price0'] = $criteria['price'][0];
+        [$priceMin, $priceMax] = EventSearchFilterBuilder::priceLimits($criteria['price'][0] ?? null, $criteria['price'][1] ?? null);
+        if ($priceMin > 0) {
+            $params['price0'] = $priceMin;
         }
-
-        if (! empty($criteria['price'][1])) {
-            $params['price1'] = $criteria['price'][1];
+        // A $0 maximum is "free only", so it has to travel too.
+        if ($priceMax !== null) {
+            $params['price1'] = $priceMax;
         }
 
         return '/index/search'.($params ? '?'.http_build_query($params) : '');

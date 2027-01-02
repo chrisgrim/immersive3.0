@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import SearchStore from '@/Stores/SearchStore.vue';
+import { PRICE_TOP } from '@/composables/priceFilter';
 
 /**
  * What the filter panel is currently narrowing a search by.
@@ -22,7 +23,7 @@ export function useSearchFilters() {
         return (
             filters.value.price?.[0] > 0 ||
             (filters.value.price?.[1] !== undefined &&
-             filters.value.price?.[1] < (filters.value.maxPrice || 1000) &&
+             filters.value.price?.[1] < (filters.value.maxPrice || PRICE_TOP) &&
              filters.value.maxPrice > 0)
         );
     });

@@ -209,7 +209,7 @@ test('getActiveGenres caches independently from active-categories', function () 
 
 test('getMaxPrice returns the ceil of the highest price among qualifying events', function () {
     $event = Event::factory()->published()->create(['closingDate' => now()->addMonth()]);
-    $event->priceranges()->create(['price' => 42.10]);
+    $event->tickets()->create(['name' => 'Tier 42.10', 'ticket_price' => 42.10, 'currency' => 'USD', 'description' => '']);
 
     $response = $this->getJson('/api/price/max/cached')->assertOk();
 
@@ -224,7 +224,7 @@ test('getMaxPrice returns 0 when there are no qualifying events', function () {
 
 test('getMaxPrice ignores a draft event\'s price', function () {
     $draft = Event::factory()->draft()->create(['closingDate' => now()->addMonth()]);
-    $draft->priceranges()->create(['price' => 999]);
+    $draft->tickets()->create(['name' => 'Tier 999', 'ticket_price' => 999, 'currency' => 'USD', 'description' => '']);
 
     $response = $this->getJson('/api/price/max/cached')->assertOk();
 
@@ -233,7 +233,7 @@ test('getMaxPrice ignores a draft event\'s price', function () {
 
 test('getMaxPrice caches under the max-price key', function () {
     $event = Event::factory()->published()->create(['closingDate' => now()->addMonth()]);
-    $event->priceranges()->create(['price' => 20]);
+    $event->tickets()->create(['name' => 'Tier 20', 'ticket_price' => 20, 'currency' => 'USD', 'description' => '']);
 
     expect(Cache::has('max-price'))->toBeFalse();
 
@@ -244,13 +244,13 @@ test('getMaxPrice caches under the max-price key', function () {
 
 test('getMaxPrice serves the cached value on a second request', function () {
     $event = Event::factory()->published()->create(['closingDate' => now()->addMonth()]);
-    $event->priceranges()->create(['price' => 20]);
+    $event->tickets()->create(['name' => 'Tier 20', 'ticket_price' => 20, 'currency' => 'USD', 'description' => '']);
 
     $first = $this->getJson('/api/price/max/cached')->assertOk();
     expect($first->json('maxPrice'))->toBe(20);
 
     $pricier = Event::factory()->published()->create(['closingDate' => now()->addMonth()]);
-    $pricier->priceranges()->create(['price' => 500]);
+    $pricier->tickets()->create(['name' => 'Tier 500', 'ticket_price' => 500, 'currency' => 'USD', 'description' => '']);
 
     $second = $this->getJson('/api/price/max/cached')->assertOk();
     expect($second->json('maxPrice'))->toBe(20);

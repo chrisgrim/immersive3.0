@@ -243,6 +243,7 @@ import List from '@/GlobalComponents/dropdown-list.vue';
 import PreferenceToggle from '@/GlobalComponents/preference-toggle.vue';
 import SavedSearchRemoteLocationPicker from '../Components/saved-search-remote-location-picker.vue';
 import SavedSearchLocationPicker from '../Components/saved-search-location-picker.vue';
+import { PRICE_TOP, isPriceLimit } from '@/composables/priceFilter';
 import { parseSearchDate, formatSearchDate, formatSearchDateRangeLabel } from '@/composables/useSavedSearchDateRange';
 
 const props = defineProps({
@@ -359,16 +360,12 @@ const maxDate = computed(() => {
 const priceModel = computed({
     get: () => {
         const [min, max] = props.draft.criteria.price || [0, null];
-        return [min ?? 0, max ?? maxPrice];
+        return [min ?? 0, isPriceLimit(max) ? max : maxPrice];
     },
     set: (value) => updateCriteria({ price: value }),
 });
 
-// A fixed, deliberately modest cap rather than the real site-wide max (which
-// can run into the thousands for a handful of outlier events) — most events
-// cost far less, so a $15k+ slider left the whole usable range crammed into
-// its first few pixels.
-const maxPrice = 1000;
+const maxPrice = PRICE_TOP;
 
 const allCategories = ref([]);
 const allGenres = ref([]);

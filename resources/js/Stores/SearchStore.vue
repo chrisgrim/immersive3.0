@@ -3,6 +3,7 @@ import { ref, reactive } from 'vue';
 import axios from 'axios';
 import { normalizeSearchResults } from './searchResults';
 import { areaFromParams } from '@/composables/placeArea.js';
+import { PRICE_TOP, isPriceLimit, priceParam, savedPrice, sliderTop } from '@/composables/priceFilter.js';
 
 class SearchStore {
     constructor() {
@@ -60,6 +61,12 @@ class SearchStore {
             cityName = cityName.replace(", USA", "");
         }
         
+        // An old link's price1=720000 is the slider's former top, not a limit.
+        const price0 = Math.min(PRICE_TOP, Math.max(0, priceParam(params.get('price0')) || 0));
+        const price1 = priceParam(params.get('price1'));
+        const hasPrice1 = isPriceLimit(price1);
+        const priceTop = sliderTop(maxPrice, price0, hasPrice1 ? price1 : null);
+
         const initialState = {
             events: normalizeSearchResults(searchedEvents),
             location: {
@@ -77,11 +84,11 @@ class SearchStore {
                 categories: params.has('category') ? params.get('category').split(',').map(Number) : [],
                 tags: params.has('tag') ? params.get('tag').split(',').map(Number) : [],
                 price: [
-                    parseInt(params.get('price0')) || 0,
-                    params.has('price1') ? parseInt(params.get('price1')) : maxPrice || null
+                    price0,
+                    hasPrice1 ? price1 : priceTop
                 ],
-                maxPrice: maxPrice || null,
-                searchingByPrice: params.has('price0') || params.has('price1'),
+                maxPrice: priceTop,
+                searchingByPrice: price0 > 0 || hasPrice1,
                 atHome: params.get('searchType') === 'atHome',
                 // Raw slug by default — at-home-search.vue's onMounted()
                 // resolves it to { slug, name } once it has the display
@@ -208,6 +215,10 @@ class SearchStore {
                 cityName = cityName.replace(", USA", "");
             }
             
+            // The range the person chose, on a slider that fits the new results.
+            const [minPrice, limit] = savedPrice(this.state.filters);
+            const priceTop = sliderTop(response.data.maxPrice, minPrice, limit);
+
             // Update the store with ALL necessary data
             this.updateState({
                 events: normalizeSearchResults(response.data),
@@ -224,7 +235,8 @@ class SearchStore {
                     ...this.state.filters,
                     ...(this.state.filters.searchingByPrice 
                         ? {
-                            maxPrice: Math.max(this.state.filters.price[1], response.data.maxPrice)
+                            price: [minPrice, limit ?? priceTop],
+                            maxPrice: priceTop
                         } 
                         : {
                             price: [0, response.data.maxPrice],

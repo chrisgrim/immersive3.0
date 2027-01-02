@@ -109,6 +109,12 @@ npm run production   # production
 - UI, admin accounts only (`EventPolicy::feature` = `isAdmin()`; moderators get 403): the up arrow in a card's top-left (`GlobalComponents/featured-arrow.vue`, drawn by `up-arrow-icon.vue`; a star until Dec 28, 2026, published cards only, the heart owns the top-right), max or 0; the same arrow in the event page's Share/Save row (`event-actions.vue`) opening a pop-up for 0..max; "Approve and Feature" in the review screen (`Admin/Approval/EventReview.vue`, `feature: true` on the approve request). Endpoint `PATCH /api/admin/events/{event}/featured` `{rank}`; the range reaches the client as `window.Laravel.featured`.
 - The legacy `events.rank` column is untouched (nearly every row is 1; nothing reads it).
 
+## Price Filter
+
+The search price filter works in rough whole US dollars, whatever a listing is priced in: `Event::usdPrices()` converts each ticket at index time (`Currency::toUsd`, rates in `resources/data/usd-rates.json`), so the index field `priceranges.price` is dollars while the `price_ranges` table keeps the listing's own currency. The slider stops at `EventSearchFilterBuilder::PRICE_TOP` ($1000; copied in `resources/js/composables/priceFilter.js`), and a limit at or past it, from the slider, an old link or a saved search, means no limit (`priceLimits()`, the one reading of a price range on the server).
+
+Rates are refreshed by hand (`node scripts/generate-usd-rates.mjs`); after deploying new ones, re-index the listings not priced in dollars on the server, one reconcile job each: `php artisan tinker --execute='App\Models\Event::where("status", "p")->whereHas("tickets", fn ($q) => $q->where("currency", "<>", "USD"))->lazyById()->each->syncSearchIndex();'` After first deploying this feature, or rolling it back (the old code compares raw numbers), do every published listing: the same command without the `whereHas(...)`.
+
 ## Deployment
 
 GitHub Actions (`.github/workflows/deploy.yml`). ⚠️ **Manual only:** a `push` to `main` deploys nothing. **Production** (`/var/www/ei`) is the only target, deployed by hand — `gh workflow run deploy.yml -R chrisgrim/immersive3.0 --ref main`. The dev site (`/var/www/secret`) was retired 2026-10-29, so a change goes straight from local to production: run the tests first. Steps:

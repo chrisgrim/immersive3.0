@@ -38,6 +38,31 @@ use Elastic\ScoutDriverPlus\Support\Query;
 class EventSearchFilterBuilder
 {
     /**
+     * Where the price slider stops, in US dollars, and "$1000+" means no upper
+     * limit. Nearly every ticket costs far less, and letting the dearest (or
+     * one mistyped) listing set the top crams every ordinary price into the
+     * slider's first few pixels. Copied in resources/js/composables/priceFilter.js.
+     */
+    public const PRICE_TOP = 1000;
+
+    /**
+     * What a price range really asks for, as [min, max] with null for "no
+     * limit": a maximum at or past the slider's top is none (saved searches
+     * and old links still carry whatever the top once was, "up to 720000"),
+     * and neither is a $0 minimum on its own. $0 to $0 is "free only". A
+     * minimum past the top means the top, the most the slider can ask for.
+     *
+     * @return array{0: float|int|null, 1: float|int|null}
+     */
+    public static function priceLimits(mixed $min, mixed $max): array
+    {
+        $max = is_numeric($max) && $max >= 0 && $max < self::PRICE_TOP ? $max + 0 : null;
+        $min = is_numeric($min) && ($min > 0 || ($min == 0 && $max !== null)) ? min($min + 0, self::PRICE_TOP) : null;
+
+        return [$min, $max];
+    }
+
+    /**
      * Builds every individual filter piece, unattached to any query — apply
      * them with applyToQuery() below. Returns only whichever keys are
      * actually applicable to these criteria (a $searchType of 'atHome' never
@@ -227,8 +252,7 @@ class EventSearchFilterBuilder
             $filters['remoteLocation'] = Query::terms()->field('remote_location_ids')->values([$remoteLocationId]);
         }
 
-        $priceMin = $criteria['priceMin'] ?? null;
-        $priceMax = $criteria['priceMax'] ?? null;
+        [$priceMin, $priceMax] = self::priceLimits($criteria['priceMin'] ?? null, $criteria['priceMax'] ?? null);
         if ($priceMin !== null || $priceMax !== null) {
             $priceFilter = Query::range()->field('priceranges.price')->gte($priceMin ?? 0);
             if ($priceMax !== null) {

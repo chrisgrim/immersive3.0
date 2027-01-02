@@ -144,6 +144,27 @@ describe('SearchStore — initializeFromUrl', () => {
         expect(searchStore.state.filters.searchingByPrice).toBe(true);
     });
 
+    it('reads an old link\'s price1=720000 as no upper limit, so the slider keeps its real top', async () => {
+        setSearch('?price1=720000');
+
+        searchStore.initializeFromUrl(undefined, 1000);
+
+        expect(searchStore.state.filters.price).toEqual([0, 1000]);
+        expect(searchStore.state.filters.searchingByPrice).toBe(false);
+    });
+
+    it('ignores a price that is not a number, and never puts the handle past the slider', () => {
+        setSearch('?price1=abc');
+        searchStore.initializeFromUrl(undefined, 200);
+        expect(searchStore.state.filters.price).toEqual([0, 200]);
+        expect(searchStore.state.filters.searchingByPrice).toBe(false);
+
+        setSearch('?price0=0&price1=800');
+        searchStore.initializeFromUrl(undefined, 200);
+        expect(searchStore.state.filters.price).toEqual([0, 800]);
+        expect(searchStore.state.filters.maxPrice).toBe(1000);
+    });
+
     it('leaves searchingByPrice false when no price params are present', () => {
         setSearch('?city=Chicago');
 
@@ -325,9 +346,21 @@ describe('SearchStore — fetchResults', () => {
 
         await searchStore.fetchResults('price0=10&price1=300');
 
-        // Math.max(300, 200) === 300; price array is left as the user's selection.
-        expect(searchStore.state.filters.maxPrice).toBe(300);
+        // $300 is past the dearest result, so the slider opens up and it stays a limit.
+        expect(searchStore.state.filters.maxPrice).toBe(1000);
         expect(searchStore.state.filters.price).toEqual([10, 300]);
+    });
+
+    it('keeps "no upper limit" unlimited when the next results run dearer', async () => {
+        searchStore.state.filters.searchingByPrice = true;
+        searchStore.state.filters.price = [20, 200];
+        searchStore.state.filters.maxPrice = 200;
+        axios.get.mockResolvedValue({ data: { data: [], maxPrice: 600, city: null, lat: null, lng: null, live: false } });
+
+        await searchStore.fetchResults('price0=20');
+
+        expect(searchStore.state.filters.price).toEqual([20, 600]);
+        expect(searchStore.state.filters.maxPrice).toBe(600);
     });
 
     it('notifies subscribers during the fetch (loading + updateState)', async () => {

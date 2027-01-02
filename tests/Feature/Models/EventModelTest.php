@@ -141,13 +141,13 @@ test('getMostExpensive returns the highest price across published live events', 
     $event = Event::factory()->published()->create([
         'closingDate' => now()->addDays(10),
     ]);
-    $event->priceranges()->create(['price' => 10]);
-    $event->priceranges()->create(['price' => 55]);
+    $event->tickets()->create(['name' => 'Tier 10', 'ticket_price' => 10, 'currency' => 'USD', 'description' => '']);
+    $event->tickets()->create(['name' => 'Tier 55', 'ticket_price' => 55, 'currency' => 'USD', 'description' => '']);
 
     $other = Event::factory()->published()->create([
         'closingDate' => now()->addDays(10),
     ]);
-    $other->priceranges()->create(['price' => 30]);
+    $other->tickets()->create(['name' => 'Tier 30', 'ticket_price' => 30, 'currency' => 'USD', 'description' => '']);
 
     expect(Event::getMostExpensive())->toEqual(55);
 });
@@ -155,17 +155,17 @@ test('getMostExpensive returns the highest price across published live events', 
 test('getMostExpensive returns null when there are no qualifying events', function () {
     // a draft (not status p) and a closed published event => neither qualifies
     $draft = Event::factory()->draft()->create(['closingDate' => now()->addDays(5)]);
-    $draft->priceranges()->create(['price' => 99]);
+    $draft->tickets()->create(['name' => 'Tier 99', 'ticket_price' => 99, 'currency' => 'USD', 'description' => '']);
 
     expect(Event::getMostExpensive())->toBeNull();
 });
 
 test('getMostExpensive ignores published events whose closingDate is in the past', function () {
     $closed = Event::factory()->published()->create(['closingDate' => now()->subDay()]);
-    $closed->priceranges()->create(['price' => 200]);
+    $closed->tickets()->create(['name' => 'Tier 200', 'ticket_price' => 200, 'currency' => 'USD', 'description' => '']);
 
     $live = Event::factory()->published()->create(['closingDate' => now()->addDay()]);
-    $live->priceranges()->create(['price' => 12]);
+    $live->tickets()->create(['name' => 'Tier 12', 'ticket_price' => 12, 'currency' => 'USD', 'description' => '']);
 
     expect(Event::getMostExpensive())->toEqual(12);
 });
@@ -394,7 +394,7 @@ test('searchableWith declares every relation toSearchableArray reads, except sho
     // (which skips an already-loaded relation) isn't safe for it specifically.
     $event = Event::factory()->published()->create();
 
-    expect($event->searchableWith())->toEqualCanonicalizing(['location', 'pricerangesSelect', 'genreSelect', 'remotelocations']);
+    expect($event->searchableWith())->toEqualCanonicalizing(['location', 'tickets', 'genreSelect', 'remotelocations']);
 });
 
 test('toSearchableArray does not issue extra queries for relations already eager-loaded via searchableWith', function () {
@@ -407,7 +407,7 @@ test('toSearchableArray does not issue extra queries for relations already eager
     $event = Event::factory()->published()->create();
     $genre = Genre::factory()->create();
     $event->genres()->attach($genre->id);
-    $event->priceranges()->create(['price' => '25']);
+    $event->tickets()->create(['name' => 'Tier 25', 'ticket_price' => 25, 'currency' => 'USD', 'description' => '']);
     $zoom = RemoteLocation::create(['name' => 'Zoom', 'slug' => 'zoom', 'admin' => true, 'rank' => 0, 'user_id' => $this->user->id]);
     $event->remotelocations()->attach($zoom->id);
 
@@ -421,18 +421,18 @@ test('toSearchableArray does not issue extra queries for relations already eager
     DB::disableQueryLog();
 
     // Only showsSelect's own explicit (always-fresh) reload should query —
-    // location/pricerangesSelect/genreSelect/remotelocations were already
+    // location/tickets/genreSelect/remotelocations were already
     // loaded above and must not be queried again.
     expect($queries)->toHaveCount(1);
     expect($queries[0]['query'])->toContain('shows');
 
     // Not just "no extra queries" — the eager-loaded data has to actually
     // come through correctly too. A hasMany relation with a partial
-    // select() (pricerangesSelect, showsSelect) silently returns EMPTY
+    // select() (showsSelect) silently returns EMPTY
     // results when eager-loaded unless its own foreign key is in that
     // select list, since Eloquent needs it to match rows back to the
     // parent — a real bug this same fix caught and corrected.
-    expect(collect($array['priceranges'])->pluck('price')->all())->toBe(['25']);
+    expect(collect($array['priceranges'])->pluck('price')->all())->toBe([25]);
     expect(collect($array['genres'])->pluck('genre_id')->all())->toBe([$genre->id]);
     expect($array['remote_location_ids'])->toBe([$zoom->id]);
 });

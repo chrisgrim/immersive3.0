@@ -54,6 +54,8 @@ final class Currency
 
     private const COUNTRY_FILE = 'data/country-currency.json';
 
+    private const USD_RATES_FILE = 'data/usd-rates.json';
+
     /**
      * Values a client is likely to send instead of the code: the symbols the
      * column held before the ISO migration, and a few habitual variants.
@@ -100,6 +102,9 @@ final class Currency
 
     /** @var array<string, string>|null */
     private static ?array $countries = null;
+
+    /** @var array<string, float|int>|null */
+    private static ?array $usdRates = null;
 
     private static ?NumberFormatter $formatter = null;
 
@@ -185,6 +190,18 @@ final class Currency
         // Same plain-space substitution as format(): ICU writes "F CFA" with
         // a narrow non-breaking space inside it.
         return str_replace(["\u{A0}", "\u{202F}"], ' ', $formatter->getSymbol(NumberFormatter::CURRENCY_SYMBOL));
+    }
+
+    /**
+     * Roughly what an amount is in US dollars, for comparing prices across
+     * currencies in the search filter. Never shown as a price: the rates are
+     * a file refreshed by hand now and then (scripts/generate-usd-rates.mjs).
+     */
+    public static function toUsd(int|float|string $amount, ?string $code): float
+    {
+        self::$usdRates ??= self::readJson(self::USD_RATES_FILE)['rates'];
+
+        return (float) $amount / self::$usdRates[self::resolve($code)];
     }
 
     /**

@@ -21,7 +21,7 @@
                             class="bg-black rounded-full px-4 py-2"
                         >
                             <span class="text-xl text-white">
-                                {{ `$${modelValue.price[0]} - $${modelValue.price[1]}` }}
+                                {{ `$${modelValue.price[0]} - $${modelValue.price[1]}${modelValue.price[1] === maxPrice ? '+' : ''}` }}
                             </span>
                         </div>
                     </div>
