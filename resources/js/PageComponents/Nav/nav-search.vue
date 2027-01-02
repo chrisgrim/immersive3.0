@@ -545,30 +545,21 @@ const handleFilterUpdate = async (filters) => {
             params.set('price0', minPrice);
         } else {
             params.delete('price0');
-            // Update searchingByPrice if both price params are being removed
-            if (!params.has('price1')) {
-                SearchStore.updateState({
-                    filters: {
-                        ...filters,
-                        searchingByPrice: false
-                    }
-                });
-            }
         }
-
         if (maxPrice < state.value.filters.maxPrice) {
             params.set('price1', maxPrice);
         } else {
             params.delete('price1');
-            // Update searchingByPrice if both price params are being removed
-            if (!params.has('price0')) {
-                SearchStore.updateState({
-                    filters: {
-                        ...filters,
-                        searchingByPrice: false
-                    }
-                });
-            }
+        }
+        // Only once both are settled. Asked in between, a first limit isn't in
+        // the address yet, so it read as no price filter and was forgotten.
+        if (!params.has('price0') && !params.has('price1')) {
+            SearchStore.updateState({
+                filters: {
+                    ...filters,
+                    searchingByPrice: false
+                }
+            });
         }
 
         // Set searchType based on atHome filter
