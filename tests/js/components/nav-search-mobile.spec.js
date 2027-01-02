@@ -182,6 +182,34 @@ describe('nav-search-mobile.vue', () => {
             expect(params().has('remoteLocation')).toBe(false);
         });
 
+        it('keeps the price limit, as it keeps categories', async () => {
+            const wrapper = mountNav({});
+            Object.assign(SearchStore.state.filters, { price: [20, 60], maxPrice: 100 });
+            wrapper.vm.handleAtHomeSearch({
+                remoteLocation: 'zoom', remoteLocationName: 'Zoom',
+                dates: { start: null, end: null },
+            });
+            await flushPromises();
+
+            expect(params().get('price0')).toBe('20');
+            expect(params().get('price1')).toBe('60');
+        });
+
+        it('sends no price when none was chosen', async () => {
+            for (const filters of [{ price: [0, 100], maxPrice: 100 }, { price: [0, null], maxPrice: null }, { price: [0, null], maxPrice: 100 }]) {
+                const wrapper = mountNav({});
+                Object.assign(SearchStore.state.filters, filters);
+                wrapper.vm.handleAtHomeSearch({
+                    remoteLocation: 'zoom', remoteLocationName: 'Zoom',
+                    dates: { start: null, end: null },
+                });
+                await flushPromises();
+
+                expect(params().has('price0')).toBe(false);
+                expect(params().has('price1')).toBe(false);
+            }
+        });
+
         it('leaves the auto-save to the child component', async () => {
             const wrapper = mountNav({});
             wrapper.vm.handleAtHomeSearch({

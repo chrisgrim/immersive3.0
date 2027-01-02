@@ -53,9 +53,16 @@ export function useSearchResults({ searchedEvents, pins: initialPins } = {}) {
         }
     };
 
+    // Filters and map pans push an address without loading a page, so Back
+    // (or Forward) between them changes the address alone. Load the page that
+    // address names: the list, filters, dates and map all start from it.
+    const loadAddress = () => window.location.reload();
+
     let unsubscribe = null;
 
     onMounted(() => {
+        window.addEventListener('popstate', loadAddress);
+
         // The page is the only source of the initial pins (the nav's
         // initializeFromUrl never sets them), seeded before subscribing
         // because subscribe() calls back immediately with the current state.
@@ -70,7 +77,10 @@ export function useSearchResults({ searchedEvents, pins: initialPins } = {}) {
         });
     });
 
-    onUnmounted(() => unsubscribe?.());
+    onUnmounted(() => {
+        window.removeEventListener('popstate', loadAddress);
+        unsubscribe?.();
+    });
 
     return { events, pins, loading, hasEvents, handleShowMore };
 }

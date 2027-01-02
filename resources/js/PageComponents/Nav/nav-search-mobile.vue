@@ -535,6 +535,13 @@ const handleAtHomeSearch = (searchData) => {
     if (state.value.filters.tags.length) {
         params.set('tag', state.value.filters.tags.join(','));
     }
+    const [minPrice, maxPrice] = savedPrice(state.value.filters);
+    if (minPrice > 0) {
+        params.set('price0', minPrice);
+    }
+    if (maxPrice !== null) {
+        params.set('price1', maxPrice);
+    }
 
     // Auto-save happens in at-home-search.vue's own handleSearch.
     hideSearch();

@@ -6,7 +6,7 @@
  * records the depth the same way, since it used to carry its own copy of
  * the page-change code and drifted.
  */
-import { mount, flushPromises } from '@vue/test-utils';
+import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils';
 import { vi } from 'vitest';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(() => Promise.resolve({ data: {} })) } }));
@@ -46,6 +46,9 @@ function mountAll(searchedEvents = page([1, 2])) {
 }
 
 const searchCall = () => axios.get.mock.calls.find(([url]) => url.includes('/api/index/search'));
+
+// A page left mounted keeps listening to the window, and would answer a later test's Back.
+enableAutoUnmount(afterEach);
 
 const realLocation = window.location;
 // history.replaceState is mocked below, so a test that needs an address sets one.
@@ -143,5 +146,22 @@ describe('all.vue — empty state', () => {
         expect(wrapper.text()).toContain('Search is temporarily unavailable');
         expect(wrapper.text()).not.toContain('outside your filters');
         expect(wrapper.text()).not.toContain('No exact matches');
+    });
+});
+
+describe('Back and Forward', () => {
+    it('loads the page the address names, so the list and filters cannot disagree with it', () => {
+        const reload = vi.fn();
+        searchedAt('?searchType=atHome');
+        window.location.reload = reload;
+        const wrapper = mountAll();
+        expect(reload).not.toHaveBeenCalled();
+
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        expect(reload).toHaveBeenCalledTimes(1);
+
+        wrapper.unmount();
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        expect(reload).toHaveBeenCalledTimes(1);
     });
 });
