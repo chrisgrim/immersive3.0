@@ -53,18 +53,20 @@ class EventUpdateRules
      * five digits, so typing 144000 silently became 14400 and saved a tenth of
      * the real price.
      *
-     * 999999.99 is the largest value the `tickets.ticket_price` column holds
-     * (decimal(8,2)), so raising to exactly the column ceiling needs no
-     * migration. It clears the zero-decimal currencies by a wide margin
-     * (999,999 KRW is ~$720 a head) while still catching the fat-finger and
-     * overflow cases the cap is actually for.
+     * Then 999999.99, which is only ~$55 in rupiah or ~$40 in dong: a
+     * 1,500,000 IDR dinner (~$80) could not be listed in its own currency.
+     *
+     * 99999999.99 is the largest value the `tickets.ticket_price` column holds
+     * (decimal(10,2)). It clears ordinary prices in the currencies with the
+     * biggest numbers while still catching the overflow case the cap is
+     * actually for.
      *
      * Keep tickets.vue's own MAX_TICKET_PRICE in step — asserted by
      * tests/Feature/CurrencyCatalogTest.php, since a Vue constant can't
      * import a PHP one. (The currency list itself is no longer copied: both
      * sides read resources/data/currencies.json.)
      */
-    public const MAX_TICKET_PRICE = 999999.99;
+    public const MAX_TICKET_PRICE = 99999999.99;
 
     /**
      * @param  string|null  $eventTimezone  The timezone of the event being
@@ -199,7 +201,7 @@ class EventUpdateRules
             // ZeroDecimalPriceRule for why this is rejected on the way in
             // rather than rounded on the way out.
             'tickets.*.ticket_price' => [
-                // The column is decimal(8,2): a third decimal (KWD, BHD…) would be
+                // The column is decimal(10,2): a third decimal (KWD, BHD…) would be
                 // rounded away silently by MySQL. See Currency::MAX_DECIMALS.
                 'decimal:0,'.Currency::MAX_DECIMALS,
                 'required_with:tickets', 'numeric', 'min:0', 'max:'.self::MAX_TICKET_PRICE,

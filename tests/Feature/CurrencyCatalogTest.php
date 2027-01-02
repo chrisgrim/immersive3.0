@@ -132,7 +132,7 @@ test('decimals come from CLDR, not a list', function () {
 });
 
 test('a three-decimal currency is entered, shown and validated with two', function () {
-    // tickets.ticket_price is decimal(8,2); MySQL would round "1.234" to
+    // tickets.ticket_price is decimal(10,2); MySQL would round "1.234" to
     // 1.23 silently on the way in (and SQLite in tests would keep it, hiding
     // the loss). So the third decimal is refused up front, and formatting
     // never shows one.
@@ -249,8 +249,14 @@ test('the ceiling clears ordinary prices in the zero-decimal currencies', functi
 });
 
 test('the ceiling fits the column that stores it', function () {
-    // tickets.ticket_price is decimal(8,2) — 999999.99 is its largest value.
-    expect(EventUpdateRules::MAX_TICKET_PRICE)->toBeLessThanOrEqual(999999.99);
+    // Read from the database itself, so a cap raised without its migration
+    // (or the other way round) fails here instead of on a host's save.
+    $column = DB::selectOne(
+        "SELECT numeric_precision AS p, numeric_scale AS s FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'tickets' AND column_name = 'ticket_price'"
+    );
+
+    expect(number_format(EventUpdateRules::MAX_TICKET_PRICE, 2, '.', ''))
+        ->toBe(str_repeat('9', $column->p - $column->s).'.'.str_repeat('9', $column->s));
 });
 
 test('a ticket priced in a zero-decimal currency validates', function () {
@@ -259,15 +265,28 @@ test('a ticket priced in a zero-decimal currency validates', function () {
     expect($passes(144000))->toBeTrue('144,000 KRW is an ordinary ticket price');
     // The ceiling as a WHOLE number — the .99 form of it is rejected in a
     // zero-decimal currency by ZeroDecimalPriceRule, which is the point.
-    expect($passes(999999))->toBeTrue();
-    expect($passes(1000000))->toBeFalse('past the column ceiling, so still rejected');
+    expect($passes(99999999))->toBeTrue();
+    expect($passes(100000000))->toBeFalse('past the column ceiling, so still rejected');
 });
 
 test('the ceiling itself is reachable in a currency that has decimals', function () {
     $passes = fn (float $price) => validateTickets(['ticket_price' => $price, 'currency' => 'USD'])->passes();
 
     expect($passes(EventUpdateRules::MAX_TICKET_PRICE))->toBeTrue();
-    expect($passes(1000000))->toBeFalse();
+    expect($passes(100000000))->toBeFalse();
+});
+
+test('the ceiling saves everywhere a price is written, in the longest-written currency', function () {
+    // tickets.ticket_price, price_ranges.price and the events.price_range
+    // string, together: strict mode refuses whichever one is too narrow.
+    $event = Event::factory()->published()->create();
+    $tier = fn (string $name) => ['name' => $name, 'ticket_price' => floor(EventUpdateRules::MAX_TICKET_PRICE), 'currency' => 'XOF', 'description' => ''];
+
+    Ticket::handleTickets(new \Illuminate\Http\Request(['tickets' => [$tier('General'), $tier('VIP')]]), $event);
+
+    expect($event->tickets()->pluck('ticket_price')->map(fn ($p) => (float) $p)->unique()->all())->toBe([99999999.0]);
+    expect($event->priceranges()->count())->toBe(2);
+    expect($event->fresh()->price_range)->toContain('99,999,999');
 });
 
 test('the price cap explains itself rather than failing bare', function () {

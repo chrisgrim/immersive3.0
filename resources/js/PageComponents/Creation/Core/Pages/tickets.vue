@@ -56,7 +56,7 @@
                         Price cannot be negative.
                     </span>
                     <span v-else-if="$v.tickets.$each.$response.$errors[state.currentMedia].ticket_price.$maxValue">
-                        Price cannot exceed {{ formatPrice(MAX_TICKET_PRICE, state.selectedCurrency) }}.
+                        Price cannot exceed {{ formatPrice(currencyDecimals(state.selectedCurrency) ? MAX_TICKET_PRICE : Math.floor(MAX_TICKET_PRICE), state.selectedCurrency) }}.
                     </span>
                     <span v-else>
                         Please enter a valid price.
@@ -318,10 +318,10 @@ import {
 // events already carry more, up to a published one with 9.
 const MAX_TICKET_TIERS = 10;
 // Must match EventUpdateRules::MAX_TICKET_PRICE (asserted by
-// tests/Feature/CurrencyCatalogTest.php). 999999.99 is the ceiling of the
-// tickets.ticket_price decimal(8,2) column, and is what lets zero-decimal
-// currencies work at all — 144,000 KRW is an ordinary ticket price.
-const MAX_TICKET_PRICE = 999999.99;
+// tests/Feature/CurrencyCatalogTest.php). 99999999.99 is the ceiling of the
+// tickets.ticket_price decimal(10,2) column, and is what lets currencies
+// with big numbers work at all — 1,500,000 IDR is an ordinary ticket price.
+const MAX_TICKET_PRICE = 99999999.99;
 // Digits allowed before the decimal point, derived so the input can never
 // truncate a value the cap above would have accepted.
 const MAX_PRICE_DIGITS = String(Math.floor(MAX_TICKET_PRICE)).length;

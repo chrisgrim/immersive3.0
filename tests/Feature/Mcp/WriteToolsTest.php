@@ -566,6 +566,29 @@ test('update-event persists top-level fields even when location is in the same c
     expect($event->location_latlon['lat'])->toEqual(41.0);
 });
 
+test('update-event saves a rupiah price past a million, to the last digit', function () {
+    // Kathryn's 7 Paintings (Jakarta), Jan 1 2027: refused when the column
+    // stopped at 999,999.99.
+    $user = writeToolUser();
+    $event = draftFor(writeToolOrganizer($user), $user);
+
+    EiServer::actingAs($user)->tool(UpdateEvent::class, [
+        'event_slug' => $event->slug,
+        'showtype' => 's',
+        'dateArray' => [scheduleDay(30, 'Asia/Jakarta')],
+        'timezone' => 'Asia/Jakarta',
+        'tickets' => [
+            ['name' => 'Classic', 'ticket_price' => 1500000, 'currency' => 'IDR', 'description' => ''],
+            ['name' => 'Vegetarian', 'ticket_price' => 1300000, 'currency' => 'IDR', 'description' => ''],
+        ],
+    ])->assertOk();
+
+    $event->refresh();
+    expect($event->tickets->pluck('ticket_price', 'name')->map(fn ($p) => (string) $p)->all())
+        ->toBe(['Classic' => '1500000.00', 'Vegetarian' => '1300000.00']);
+    expect($event->price_range)->toBe('IDR 1,300,000 - IDR 1,500,000');
+});
+
 test('update-event saves shows and tickets together in the right order', function () {
     $user = writeToolUser();
     $event = draftFor(writeToolOrganizer($user), $user);

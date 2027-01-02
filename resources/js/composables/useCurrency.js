@@ -16,7 +16,7 @@ const LOCALE = 'en';
 export const DEFAULT_CURRENCY = 'USD';
 
 // The most decimals a stored price can carry (tickets.ticket_price is
-// decimal(8,2)). CLDR writes KWD, BHD, JOD… with three; see Currency::MAX_DECIMALS.
+// decimal(10,2)). CLDR writes KWD, BHD, JOD… with three; see Currency::MAX_DECIMALS.
 export const MAX_DECIMALS = 2;
 
 export { CURRENCY_CODES };

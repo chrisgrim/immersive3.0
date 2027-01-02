@@ -44,7 +44,7 @@ final class Currency
 
     /**
      * The most decimal places a stored price can carry: tickets.ticket_price
-     * is decimal(8,2). CLDR writes KWD, BHD, JOD, OMR, TND, LYD and IQD with
+     * is decimal(10,2). CLDR writes KWD, BHD, JOD, OMR, TND, LYD and IQD with
      * three, and MySQL would silently round a third away on the way in — so
      * those are entered, validated (decimal:0,2) and shown with two here.
      */
